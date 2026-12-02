@@ -59,11 +59,8 @@ took: 2m 41s
 ## Quick start
 
 ```sh
-# 1. build onebuilder and its modules, install them
-#    (or download a release: https://alekzonder.github.io/onebuilder/getting-started)
-make build
-install -D dist/onebuilder /usr/local/bin/onebuilder
-install -D -t /usr/lib/onebuilder/modules dist/modules/*
+# 1. install the latest onebuilder and the bundled modules
+curl -fsSL https://raw.githubusercontent.com/alekzonder/onebuilder/main/install.sh | sh
 
 # 2. write a config: one file per repository
 mkdir -p /etc/onebuilder && cat > /etc/onebuilder/myapp.yaml <<'YAML'

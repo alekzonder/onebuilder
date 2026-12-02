@@ -4,34 +4,78 @@ title: Getting started
 
 ## Install
 
-onebuilder is one executable and one executable per module. Every
-[release](https://github.com/alekzonder/onebuilder/releases) has them for
-linux and macOS on amd64 and arm64, with a `checksums.txt`:
+onebuilder is one static executable plus one executable per module.
+
+### With the install script
 
 ```sh
-V=1.0.0 P=linux_amd64        # the version to install; linux_arm64, darwin_amd64, darwin_arm64
-URL=https://github.com/alekzonder/onebuilder/releases/download/v$V
-cd "$(mktemp -d)"
-curl -fsSLO "$URL/checksums.txt"
-for f in onebuilder onebuilder-docker onebuilder-command; do curl -fsSLO "$URL/${f}_$P"; done
+curl -fsSL https://raw.githubusercontent.com/alekzonder/onebuilder/main/install.sh | sh
+```
+
+The script detects the system and CPU, asks GitHub for the latest release,
+verifies every download against the release's `checksums.txt`, and installs
+onebuilder together with the bundled modules (`docker`, `command`) of the
+same version.
+
+A specific version:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/alekzonder/onebuilder/main/install.sh | sh -s -- --version 0.1.0
+```
+
+Every version gets its own directory, and a symlink in a bin directory points
+at the chosen one:
+
+| | Linux | macOS |
+|---|---|---|
+| versions | `/usr/local/lib/onebuilder/versions/<version>/` | `~/.local/share/onebuilder/versions/<version>/` |
+| symlink | `/usr/local/bin/onebuilder` | `~/.local/bin/onebuilder` |
+| modules | `/usr/lib/onebuilder/modules` | `~/.local/lib/onebuilder/modules` |
+
+On Linux the install is system-wide, and the script calls `sudo` when it is
+not run as root. On macOS everything stays in the home directory; if
+`~/.local/bin` is not in `PATH`, the script says how to add it.
+
+| Option | Description |
+|---|---|
+| `--version <v>` | version to install (`0.1.0` or `v0.1.0`); default: the latest release. Also `ONEBUILDER_VERSION` |
+| `--root <dir>` | where versions are kept |
+| `--bin-dir <dir>` | where the `onebuilder` symlink is created |
+| `--modules-dir <dir>` | where the bundled modules go |
+| `--no-modules` | install onebuilder only |
+
+Set `GITHUB_TOKEN` if GitHub's rate limit gets in the way.
+
+To upgrade, downgrade or switch back, run the script again. A version that is
+already on disk is not downloaded again: the symlink is switched and the
+modules of that version are copied into the modules directory. Old versions
+are kept until you delete their directories under `versions/`.
+
+The modules directories above are the defaults of `paths.modules`: the Linux
+one for root, the macOS one for a regular user. If you run onebuilder on
+Linux as a regular user, set `paths.modules: /usr/lib/onebuilder/modules` in
+the config, or install with `--modules-dir ~/.local/lib/onebuilder/modules`.
+
+### By hand
+
+Download `onebuilder_<os>_<arch>`, `onebuilder-docker_<os>_<arch>` and
+`onebuilder-command_<os>_<arch>` from the
+[releases](https://github.com/alekzonder/onebuilder/releases), verify them
+against `checksums.txt`, and install them without the suffix:
+
+```sh
 sha256sum -c --ignore-missing checksums.txt
-install -D onebuilder_$P /usr/local/bin/onebuilder
-install -D onebuilder-docker_$P /usr/lib/onebuilder/modules/onebuilder-docker
-install -D onebuilder-command_$P /usr/lib/onebuilder/modules/onebuilder-command
+install -D onebuilder_linux_amd64 /usr/local/bin/onebuilder
+install -D onebuilder-docker_linux_amd64 /usr/lib/onebuilder/modules/onebuilder-docker
+install -D onebuilder-command_linux_amd64 /usr/lib/onebuilder/modules/onebuilder-command
 onebuilder version
 onebuilder module list
 ```
 
-Or build it from the source:
+Or build everything from source: `make build` puts the executable into
+`dist/onebuilder` and the modules into `dist/modules/`.
 
-```sh
-make build
-install -D dist/onebuilder /usr/local/bin/onebuilder
-install -D -t /usr/lib/onebuilder/modules dist/modules/*
-```
-
-A user other than root keeps modules in `$HOME/.local/lib/onebuilder/modules`
-and configs in `$HOME/.config/onebuilder`; see
+A user other than root keeps configs in `$HOME/.config/onebuilder`; see
 [Configuration](/configuration#default-paths).
 
 What the host needs:

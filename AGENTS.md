@@ -49,6 +49,8 @@ Rules for anyone (human or AI agent) changing this repository.
 | `internal/cli` | cobra commands |
 | `internal/testmods` | module executables for tests, including a fake one |
 | `docs/` | user documentation (Markdown), the Blume site published to https://alekzonder.github.io/onebuilder |
+| `install.sh` | installer script (POSIX sh); tested by `internal/installsh` |
+| `internal/installsh` | tests of `install.sh` |
 | `scripts/` | documentation link check and publishing |
 | `.github/workflows/` | CI: `check`, and `release` for tags `v*` |
 | `docs/superpowers/` | the design and the implementation plan |

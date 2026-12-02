@@ -50,6 +50,7 @@ Builds are static (`CGO_ENABLED=0`). The version is injected with
 | `internal/cli` | the commands |
 | `internal/testmods` | module executables for tests, including a fake one |
 | `docs/` | user documentation, built into the site by Blume |
+| `install.sh` | the installer |
 | `scripts/` | documentation link check and publishing |
 | `.github/workflows/` | `check` for every push and pull request, `release` for every tag |
 
@@ -108,9 +109,19 @@ onebuilder-command_<os>_<arch>
 checksums.txt
 ```
 
-for linux and darwin on amd64 and arm64. A module is installed under its
-name without the suffix: `onebuilder-docker_linux_amd64` becomes
-`onebuilder-docker` in the modules directory.
+for linux and darwin on amd64 and arm64. These names are what `install.sh`
+looks for; a module is installed under its name without the suffix.
+
+`install.sh` (POSIX sh) is tested by `internal/installsh` against a local
+stand-in for GitHub. Two variables point it at another server:
+
+| Variable | Effect |
+|---|---|
+| `ONEBUILDER_GITHUB_API` | API base URL instead of `https://api.github.com` |
+| `ONEBUILDER_DOWNLOAD_URL` | base URL of release downloads instead of `https://github.com/alekzonder/onebuilder/releases/download` |
+
+A new bundled module is added to `MODULES` in `install.sh`; a test fails
+when the list and `cmd/onebuilder-*` differ.
 
 After the release is published, the workflow's `docs` job runs `make docs`,
 which publishes the documentation of the tagged commit.
