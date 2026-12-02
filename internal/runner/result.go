@@ -1,0 +1,80 @@
+// Package runner does one run of a config: it takes the lock, fetches the
+// repository and takes every build through its stages.
+package runner
+
+import "time"
+
+// What became of a build in a run.
+const (
+	StatusBuilt   = "built"
+	StatusSkipped = "skipped"
+	StatusFailed  = "failed"
+	StatusGaveUp  = "gave_up"
+	StatusBlocked = "blocked"
+	StatusWould   = "would_build" // --dry-run
+)
+
+// The stages of a build that can fail.
+const (
+	StageDiff     = "diff"
+	StageCheckout = "checkout"
+	StageTest     = "test"
+	StageBuild    = "build"
+)
+
+// BuildResult is what became of one build.
+type BuildResult struct {
+	Config string `json:"config"`
+	Build  string `json:"build"`
+	Module string `json:"module"`
+	Status string `json:"status"`
+	// Version is the new version when built or to be built, otherwise the
+	// current one.
+	Version string `json:"version,omitempty"`
+	// Revision is the commit the run looked at.
+	Revision string `json:"revision,omitempty"`
+	Ref      string `json:"ref,omitempty"`
+	// Reason says why the build ran or did not.
+	Reason string `json:"reason,omitempty"`
+	Stage  string `json:"stage,omitempty"`
+	Error  string `json:"error,omitempty"`
+	// Output is the end of what the failed stage printed.
+	Output     string `json:"output,omitempty"`
+	Attempt    int    `json:"attempt,omitempty"`
+	Attempts   int    `json:"attempts,omitempty"`
+	DurationMS int64  `json:"duration_ms"`
+	LogFile    string `json:"log_file,omitempty"`
+}
+
+// ConfigResult is what became of one config.
+type ConfigResult struct {
+	Config string `json:"config"`
+	// Locked means another run was in progress and nothing was done.
+	Locked   bool   `json:"locked,omitempty"`
+	Revision string `json:"revision,omitempty"`
+	// SourceError means the repository could not be fetched.
+	SourceError string        `json:"source_error,omitempty"`
+	Builds      []BuildResult `json:"builds"`
+}
+
+// Options are the flags of a run.
+type Options struct {
+	// Only names the builds to run; they run without the checks that
+	// would skip them.
+	Only []string
+	// Retry runs builds that gave up on their commit.
+	Retry bool
+	// DryRun decides and reports without building or changing anything.
+	DryRun bool
+	// Wait is how long to wait for the lock.
+	Wait time.Duration
+}
+
+func (o Options) forced(build string) bool {
+	for _, name := range o.Only {
+		if name == build {
+			return true
+		}
+	}
+	return false
+}

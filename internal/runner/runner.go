@@ -1,0 +1,206 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/alekzonder/onebuilder/internal/config"
+	"github.com/alekzonder/onebuilder/internal/modules"
+	"github.com/alekzonder/onebuilder/internal/notify"
+	"github.com/alekzonder/onebuilder/internal/schema"
+	"github.com/alekzonder/onebuilder/internal/source"
+	"github.com/alekzonder/onebuilder/internal/state"
+)
+
+// Runner runs configs.
+type Runner struct {
+	Log *slog.Logger
+	// Now is the clock; nil means time.Now.
+	Now func() time.Time
+	// Notify receives the notifications; nil hands them to onenotify as
+	// the config says.
+	Notify func(ctx context.Context, m notify.Message)
+}
+
+func (r *Runner) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
+}
+
+// run is one run of one config.
+type run struct {
+	r     *Runner
+	cfg   *config.Config
+	opts  Options
+	store *state.Store
+	repo  *source.Repo
+	mods  map[string]*modules.Info
+	rev   string
+}
+
+// send notifies about an event of the kind (config.OnSuccess or
+// config.OnFailure) unless the config or a dry run says not to.
+func (x *run) send(ctx context.Context, kind string, m notify.Message) {
+	if x.opts.DryRun || !x.cfg.Notifies(kind) {
+		return
+	}
+	if x.r.Notify != nil {
+		x.r.Notify(ctx, m)
+		return
+	}
+	(&notify.Sender{Notify: x.cfg.Notify, Log: x.r.Log}).Send(ctx, m)
+}
+
+// targets lists the builds of this run: the enabled ones, or the named ones.
+func targets(cfg *config.Config, o Options) ([]*config.Build, error) {
+	var out []*config.Build
+	if len(o.Only) == 0 {
+		for i := range cfg.Builds {
+			if cfg.Builds[i].Enabled {
+				out = append(out, &cfg.Builds[i])
+			}
+		}
+		return out, nil
+	}
+	for _, name := range o.Only {
+		b := cfg.Build(name)
+		if b == nil {
+			return nil, fmt.Errorf("there is no build %q in %s", name, cfg.File)
+		}
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+// LoadModules finds the module of every build and checks the build's
+// params against the module's schema.
+func LoadModules(ctx context.Context, cfg *config.Config, builds []*config.Build) (map[string]*modules.Info, error) {
+	mods := map[string]*modules.Info{}
+	schemas := map[string]*schema.Schema{}
+	for _, b := range builds {
+		if _, ok := mods[b.Module]; !ok {
+			info, err := modules.Load(ctx, cfg.Paths.Modules, b.Module)
+			if err != nil {
+				return nil, fmt.Errorf("build %q: %w", b.Name, err)
+			}
+			mods[b.Module] = info
+			if len(info.ParamsSchema) > 0 {
+				s, err := schema.Compile(info.ParamsSchema)
+				if err != nil {
+					return nil, fmt.Errorf("module %q has an invalid params schema: %w", b.Module, err)
+				}
+				schemas[b.Module] = s
+			}
+		}
+		if s := schemas[b.Module]; s != nil {
+			if err := s.Validate(b.Params); err != nil {
+				return nil, fmt.Errorf("build %q: params: %w", b.Name, err)
+			}
+		}
+	}
+	return mods, nil
+}
+
+// Run does one run of the config. An error means onebuilder could not do
+// its job; failed builds and an unreachable repository are in the result.
+func (r *Runner) Run(ctx context.Context, cfg *config.Config, o Options) (*ConfigResult, error) {
+	res := &ConfigResult{Config: cfg.Name, Builds: []BuildResult{}}
+	builds, err := targets(cfg, o)
+	if err != nil {
+		return nil, err
+	}
+	mods, err := LoadModules(ctx, cfg, builds)
+	if err != nil {
+		return nil, err
+	}
+	unlock, err := state.Lock(ctx, cfg.StateDir(), o.Wait)
+	if errors.Is(err, state.ErrLocked) {
+		res.Locked = true
+		r.Log.Info("another run is in progress", "config", cfg.Name)
+		return res, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cannot lock %s: %w", cfg.StateDir(), err)
+	}
+	defer unlock()
+
+	x := &run{
+		r: r, cfg: cfg, opts: o, mods: mods,
+		store: &state.Store{Dir: cfg.StateDir()},
+		repo: &source.Repo{
+			URL: cfg.Source.URL, Ref: cfg.Source.Ref, Dir: cfg.SourceDir(),
+			SSHKey: cfg.Source.SSHKey, Timeout: time.Duration(cfg.Source.Timeout),
+		},
+	}
+	if err := x.sync(ctx, res); err != nil || res.SourceError != "" {
+		return res, err
+	}
+	for _, b := range builds {
+		result, err := x.build(ctx, b)
+		if err != nil {
+			return res, err
+		}
+		r.logResult(result)
+		res.Builds = append(res.Builds, *result)
+	}
+	return res, nil
+}
+
+// sync fetches the repository. A failure is told about once, and once more
+// when the repository can be fetched again.
+func (x *run) sync(ctx context.Context, res *ConfigResult) error {
+	rev, err := x.repo.Sync(ctx)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		res.SourceError = err.Error()
+		x.r.Log.Error("cannot fetch the repository", "config", x.cfg.Name, "error", err.Error())
+		if x.opts.DryRun {
+			return nil
+		}
+		first, serr := x.store.SetSourceFailed(err.Error(), x.r.now())
+		if serr != nil {
+			return serr
+		}
+		if first {
+			x.send(ctx, config.OnFailure, notify.SourceFailed(x.cfg.Name, x.cfg.Source.Ref, err.Error()))
+		}
+		return nil
+	}
+	x.rev, res.Revision = rev, rev
+	if x.opts.DryRun {
+		return nil
+	}
+	was, err := x.store.ClearSourceFailed()
+	if err != nil {
+		return err
+	}
+	if was != nil {
+		x.send(ctx, config.OnFailure, notify.SourceRecovered(x.cfg.Name, was.Since, x.r.now()))
+	}
+	return nil
+}
+
+func (r *Runner) logResult(b *BuildResult) {
+	attrs := []any{"config", b.Config, "build", b.Build, "status", b.Status, "revision", source.Short(b.Revision)}
+	if b.Version != "" {
+		attrs = append(attrs, "version", b.Version)
+	}
+	if b.Reason != "" {
+		attrs = append(attrs, "reason", b.Reason)
+	}
+	switch b.Status {
+	case StatusFailed, StatusBlocked:
+		r.Log.Error("build "+b.Status, append(attrs, "stage", b.Stage, "error", b.Error)...)
+	case StatusGaveUp:
+		r.Log.Warn("build gave up", attrs...)
+	default:
+		r.Log.Info("build "+b.Status, attrs...)
+	}
+}
