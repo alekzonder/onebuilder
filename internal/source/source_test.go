@@ -255,3 +255,67 @@ func TestShort(t *testing.T) {
 		t.Error("Short keeps the first 7 characters")
 	}
 }
+
+// A working copy somebody pointed source.dir at has a .git too. It is not
+// onebuilder's clone and must survive.
+func TestSyncRefusesForeignRepository(t *testing.T) {
+	u := newUpstream(t)
+	u.commit("one", map[string]string{"a.txt": "1"})
+	r := u.repo()
+	mine := exec.Command("git", "clone", "-q", u.dir, r.Dir)
+	if out, err := mine.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	work := filepath.Join(r.Dir, "work.txt")
+	if err := os.WriteFile(work, []byte("unsaved"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.Dir, "a.txt"), []byte("edited"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Sync(ctx); err == nil || !strings.Contains(err.Error(), "is not a clone made by onebuilder") {
+		t.Fatalf("err = %v", err)
+	}
+	if data, _ := os.ReadFile(work); string(data) != "unsaved" {
+		t.Fatal("untracked work was removed")
+	}
+	if data, _ := os.ReadFile(filepath.Join(r.Dir, "a.txt")); string(data) != "edited" {
+		t.Fatal("a local change was removed")
+	}
+}
+
+// A clone that was killed half-way is not mistaken for a foreign directory.
+func TestSyncAfterInterruptedClone(t *testing.T) {
+	u := newUpstream(t)
+	first := u.commit("one", map[string]string{"a.txt": "1"})
+	r := u.repo()
+	if err := os.MkdirAll(filepath.Join(r.Dir+".cloning", ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if rev, err := r.Sync(ctx); err != nil || rev != first {
+		t.Fatalf("rev %q err %v", rev, err)
+	}
+	if rev, err := r.Sync(ctx); err != nil || rev != first {
+		t.Fatalf("second sync: rev %q err %v", rev, err)
+	}
+}
+
+// A git whose helper (ssh, git-remote-https) hangs and keeps the pipes open
+// is still bounded by the timeout.
+func TestGitTimeoutWithHangingChild(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\nsleep 20 &\nsleep 20\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	r := &Repo{URL: "x", Ref: "main", Dir: filepath.Join(t.TempDir(), "src"), Timeout: 300 * time.Millisecond}
+	start := time.Now()
+	_, err := r.Sync(ctx)
+	if err == nil || !strings.Contains(err.Error(), "no answer within") {
+		t.Fatalf("err = %v", err)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("the timeout did not bound git: %s", took)
+	}
+}

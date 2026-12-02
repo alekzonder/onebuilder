@@ -33,6 +33,25 @@ func Validate(patterns []string) error {
 	return nil
 }
 
+// normalize brings a pattern to the form paths of a diff have: no "./", no
+// "//", no "." segments. The root itself, "." or "./", is everything.
+func normalize(pattern string) string {
+	if isGlob(pattern) {
+		for strings.HasPrefix(pattern, "./") {
+			pattern = strings.TrimPrefix(pattern, "./")
+		}
+		return pattern
+	}
+	clean := path.Clean(pattern)
+	switch {
+	case clean == ".":
+		return "**"
+	case strings.HasSuffix(pattern, "/"):
+		return clean + "/"
+	}
+	return clean
+}
+
 // matchOne reports whether one pattern covers the path.
 //
 // A pattern ending in "/" covers everything below that directory. A pattern
@@ -40,6 +59,7 @@ func Validate(patterns []string) error {
 // other pattern is a glob over the whole path, where "*" stays within one
 // path segment and "**" crosses segments.
 func matchOne(pattern, file string) bool {
+	pattern = normalize(pattern)
 	if strings.HasSuffix(pattern, "/") && !isGlob(pattern) {
 		return strings.HasPrefix(file, pattern)
 	}

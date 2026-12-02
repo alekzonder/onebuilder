@@ -145,7 +145,7 @@ func (j *job) precheck() (bool, error) {
 	}
 	rev := j.x.rev
 	if f := j.x.store.Failure(j.b.Name); f != nil && f.Revision == rev && f.Attempts >= j.b.FailAttempts && !j.x.opts.Retry {
-		j.res.Status, j.res.Stage = StatusGaveUp, f.Stage
+		j.res.Status, j.res.Stage, j.res.lasting = StatusGaveUp, f.Stage, true
 		j.res.Attempt, j.res.Attempts = f.Attempts, j.b.FailAttempts
 		times := "times"
 		if f.Attempts == 1 {
@@ -182,6 +182,7 @@ func (j *job) current(ctx context.Context) (bool, error) {
 	}
 	if msg != "" {
 		j.res.Status, j.res.Stage, j.res.Error = StatusBlocked, "current", msg
+		j.res.lasting = x.store.Blocked(j.b.Name) != nil
 		if x.opts.DryRun {
 			return true, nil
 		}

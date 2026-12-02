@@ -87,8 +87,10 @@ happens until a commit touches a watched path:
 
 ```console
 $ onebuilder
-SKIP  myapp/api     1  already built from 7fdcfe4
-SKIP  myapp/worker  1  already built from 7fdcfe4
+SKIP  myapp/api       nothing to do at 7fdcfe4
+SKIP  myapp/worker    nothing to do at 7fdcfe4
+
+2 builds: 0 built, 2 skipped, 0 failed
 ```
 
 ## A private repository

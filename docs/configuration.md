@@ -112,8 +112,14 @@ onebuilder keeps its own clone of the repository in `source.dir` and is the
 only one working in it: before every build the tree is put to exactly the
 commit being built, and everything else in it (local changes, untracked and
 ignored files) is removed. Never point `source.dir` at a working copy of
-your own. onebuilder refuses a directory that is not empty and is not its
-clone.
+your own. onebuilder marks the clone it makes and refuses any other
+directory that is not empty, a git repository included.
+
+With `ssh_key`, git is run with `GIT_SSH_COMMAND="ssh -o IdentitiesOnly=yes
+-o StrictHostKeyChecking=accept-new -i <key>"`: the key of a host seen for
+the first time is accepted and remembered, a changed one is refused.
+`timeout` bounds every git command, the first clone too; raise it for a
+large repository.
 
 `ref` is fetched on every run; the commit it names is what a run looks at.
 
@@ -185,4 +191,8 @@ builds:
 ```
 
 A config can hold or point to secrets: keep it readable by its owner only
-(`chmod 600`). onebuilder never prints `source.url`, `env` or `params`.
+(`chmod 600`). onebuilder never prints `source.url`, `env` or `params`; the
+docker module shows the values of `build_args` as `***` in the build log.
+What your own commands and Dockerfiles print is theirs: see `notify_output`.
+A token in `source.url` is still passed to git on its command line and kept
+in the clone's `.git/config`; an `ssh_key` avoids both.

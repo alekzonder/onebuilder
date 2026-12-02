@@ -160,7 +160,13 @@ func (x *run) sync(ctx context.Context, res *ConfigResult) error {
 	}
 	if err != nil {
 		res.SourceError = err.Error()
-		x.r.Log.Error("cannot fetch the repository", "config", x.cfg.Name, "error", err.Error())
+		// Loud on the run the trouble starts, quiet while it lasts:
+		// stderr is what cron mails.
+		logf := x.r.Log.Error
+		if x.store.SourceFailed() != nil {
+			logf = x.r.Log.Info
+		}
+		logf("cannot fetch the repository", "config", x.cfg.Name, "error", err.Error())
 		if x.opts.DryRun {
 			return nil
 		}
@@ -195,11 +201,14 @@ func (r *Runner) logResult(b *BuildResult) {
 	if b.Reason != "" {
 		attrs = append(attrs, "reason", b.Reason)
 	}
-	switch b.Status {
-	case StatusFailed, StatusBlocked:
+	switch {
+	case b.Status == StatusGaveUp:
+		// Told about when the last attempt failed; a reminder since.
+		r.Log.Info("build gave up", attrs...)
+	case b.Status == StatusBlocked && b.lasting:
+		r.Log.Info("build blocked", append(attrs, "stage", b.Stage, "error", b.Error)...)
+	case b.Status == StatusFailed, b.Status == StatusBlocked:
 		r.Log.Error("build "+b.Status, append(attrs, "stage", b.Stage, "error", b.Error)...)
-	case StatusGaveUp:
-		r.Log.Warn("build gave up", attrs...)
 	default:
 		r.Log.Info("build "+b.Status, attrs...)
 	}

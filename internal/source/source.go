@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -56,6 +57,12 @@ func (r *Repo) git(ctx context.Context, dir string, args ...string) (string, err
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	// git starts helpers (ssh, git-remote-https). The whole group is
+	// stopped with it, and a helper that keeps the pipes open does not
+	// keep the run waiting.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	if err == nil {
 		return strings.TrimRight(stdout.String(), "\n"), nil
@@ -85,10 +92,19 @@ func (r *Repo) oneLine(stderr string, err error) string {
 	return text
 }
 
+// cloneMark is the git config key that marks a clone as made by onebuilder.
+const cloneMark = "onebuilder.clone"
+
 // prepare makes sure Dir holds a clone of the repository, without touching
 // a directory that is something else.
 func (r *Repo) prepare(ctx context.Context) error {
+	foreign := fmt.Errorf("%s is not empty and is not a clone made by onebuilder; remove it or set another source.dir", r.Dir)
 	if _, err := os.Stat(filepath.Join(r.Dir, ".git")); err == nil {
+		// Somebody's working copy has a .git too, and a checkout here
+		// throws away everything that is not committed.
+		if mark, _ := r.git(ctx, r.Dir, "config", "--local", "--get", cloneMark); mark != "true" {
+			return foreign
+		}
 		_, err := r.git(ctx, r.Dir, "remote", "set-url", "origin", r.URL)
 		return err
 	}
@@ -97,13 +113,29 @@ func (r *Repo) prepare(ctx context.Context) error {
 		return err
 	}
 	if len(entries) > 0 {
-		return fmt.Errorf("%s is not empty and is not a clone made by onebuilder; remove it or set another source.dir", r.Dir)
+		return foreign
 	}
 	if err := os.MkdirAll(filepath.Dir(r.Dir), 0o750); err != nil {
 		return err
 	}
-	_, err = r.git(ctx, filepath.Dir(r.Dir), "clone", "-q", "--no-checkout", "--", r.URL, r.Dir)
-	return err
+	// The clone is made beside its place and moved there when it is whole
+	// and marked: a clone that was stopped half-way leaves nothing in Dir.
+	tmp := r.Dir + ".cloning"
+	if err := os.RemoveAll(tmp); err != nil {
+		return err
+	}
+	if _, err := r.git(ctx, filepath.Dir(r.Dir), "clone", "-q", "--no-checkout", "--", r.URL, tmp); err != nil {
+		_ = os.RemoveAll(tmp)
+		return err
+	}
+	if _, err := r.git(ctx, tmp, "config", "--local", cloneMark, "true"); err != nil {
+		return err
+	}
+	// Dir may exist and is empty then; os.Remove takes nothing else.
+	if err := os.Remove(r.Dir); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return os.Rename(tmp, r.Dir)
 }
 
 // Sync brings the clone up to date with Ref and returns the commit Ref

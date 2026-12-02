@@ -75,7 +75,7 @@ ok   pkg/a
 FAIL: TestLogin (0.02s)
 ```
 
-`stage` is `checkout`, `test` or `build`. A `BUILD GAVE UP` message is the
+`stage` is `diff`, `checkout`, `test` or `build`. A `BUILD GAVE UP` message is the
 same with the last attempt's number and ends with
 
 ```

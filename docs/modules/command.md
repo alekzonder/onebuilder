@@ -63,9 +63,8 @@ reach the place must be an exit code other than `0`, not empty output:
 empty output means "nothing was ever built", and version `1` would be built
 again.
 
-`current` runs in the build's `dir` when that exists, in the root of the
-clone otherwise, and before the first clone in onebuilder's own directory.
-The tree may hold any commit at that moment: ask the place the artifact is
+`current` runs in the build's `dir` when that exists (before the first
+checkout it does not), in the root of the clone otherwise. The tree may hold any commit at that moment: ask the place the artifact is
 published to, not the working tree.
 
 ## `exists`

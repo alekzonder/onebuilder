@@ -5,6 +5,7 @@
 # and knobs, files whose presence changes its behaviour:
 #   fail-build, fail-push       the command fails
 #   no-buildx                   "docker buildx" is not installed
+#   registry-denied           the registry refuses to answer: the login expired
 #   registry-down               nothing that needs the registry works
 #   stale-latest-once           the next push of a :latest tag is overtaken by another image
 D="$FAKE_DOCKER_DIR"
@@ -17,6 +18,16 @@ down() {
     echo "ERROR: failed to do request: Head \"http://registry/v2/\": dial tcp 127.0.0.1:5000: connect: connection refused" >&2
     exit 1
   fi
+}
+# denied <ref> <style>: the registry refuses to tell, the way real ones word it.
+denied() {
+  [ -e "$D/registry-denied" ] || return 0
+  if [ "$2" = pull ]; then
+    echo "Error response from daemon: pull access denied for ${1%:*}, repository does not exist or may require 'docker login': denied: requested access to the resource is denied" >&2
+  else
+    echo "ERROR: $1: failed to resolve source metadata: pull access denied, repository does not exist or may require authorization: server message: insufficient_scope: authorization failed" >&2
+  fi
+  exit 1
 }
 
 case "$1" in
@@ -58,6 +69,7 @@ tag)
 pull)
   ref="$3"
   down
+  denied "$ref" pull
   if [ ! -e "$D/remote/$(enc "$ref")" ]; then
     echo "Error response from daemon: failed to resolve reference \"$ref\": $ref: not found" >&2; exit 1
   fi
@@ -85,6 +97,7 @@ buildx)
   if [ -e "$D/no-buildx" ]; then echo "docker: 'buildx' is not a docker command." >&2; exit 1; fi
   ref="$4"
   down
+  denied "$ref" inspect
   f="$D/remote/$(enc "$ref")"
   if [ ! -e "$f" ]; then echo "ERROR: $ref: not found" >&2; exit 1; fi
   if [ "$5" = "--format" ]; then
@@ -96,6 +109,7 @@ buildx)
 manifest)
   ref="$3"
   down
+  denied "$ref" inspect
   [ -e "$D/remote/$(enc "$ref")" ] || { echo "no such manifest: $ref" >&2; exit 1; }
   echo "{}"
   ;;

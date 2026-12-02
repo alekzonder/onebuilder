@@ -119,7 +119,9 @@ statuses `would_build`, `skipped`, `gave_up`, `blocked`. The exit code is
 | `<log.dir>/<name>/builds/<UTC time>-<build>.log` | everything the test command and the module printed in one attempt |
 
 Warnings and errors are also printed on stderr, so cron mails them and
-systemd puts them into the journal. `--log-level debug` prints the whole
+systemd puts them into the journal. A state that lasts (a build that gave
+up or is blocked, a repository that cannot be fetched) is an error on the
+run it starts and an `info` line on the runs after it. `--log-level debug` prints the whole
 log on stderr as well.
 
 `onebuilder logrotate` rotates `onebuilder.log` by `log.rotate` and removes

@@ -432,3 +432,48 @@ func TestParamsRejectTaggedImage(t *testing.T) {
 		}
 	}
 }
+
+// An expired login is worded "repository does not exist or may require
+// authorization". It must never read as "no artifact yet": that would
+// start the numbering over.
+func TestCurrentAccessDeniedIsAnError(t *testing.T) {
+	for _, buildx := range []bool{true, false} {
+		w := newWorld(t)
+		w.put("remote", image+":latest", "sha256:aaa", labels("12", "abc"))
+		w.knob("registry-denied")
+		if !buildx {
+			w.knob("no-buildx")
+		}
+		resp := w.current(nil)
+		if resp.Artifact != nil || resp.Error == nil || !strings.Contains(resp.Error.Message, "denied") {
+			t.Fatalf("buildx %v: %+v %+v", buildx, resp, resp.Error)
+		}
+	}
+}
+
+func TestBuildAccessDeniedIsNotAFreeTag(t *testing.T) {
+	w := newWorld(t)
+	w.put("remote", image+":1", "sha256:old", "{}")
+	w.knob("registry-denied")
+	resp, _ := w.build("1", nil)
+	if resp.Published || resp.Error == nil || resp.Error.Conflict {
+		t.Fatalf("%+v %+v", resp, resp.Error)
+	}
+	if w.called("build") != "" || w.called("push") != "" {
+		t.Fatal("nothing is built while the registry cannot be asked")
+	}
+}
+
+func TestBuildArgValuesStayOutOfTheLog(t *testing.T) {
+	w := newWorld(t)
+	resp, log := w.build("1", map[string]any{"build_args": map[string]string{"NPM_TOKEN": "s3cr3t-value"}})
+	if !resp.Published {
+		t.Fatalf("%+v", resp.Error)
+	}
+	if strings.Contains(log, "s3cr3t-value") || !strings.Contains(log, "--build-arg NPM_TOKEN=***") {
+		t.Fatalf("log: %q", log)
+	}
+	if !strings.Contains(w.called("build"), "--build-arg NPM_TOKEN=s3cr3t-value") {
+		t.Fatal("docker itself gets the value")
+	}
+}

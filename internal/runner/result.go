@@ -24,6 +24,10 @@ const (
 
 // BuildResult is what became of one build.
 type BuildResult struct {
+	// lasting marks a state that began in an earlier run and was reported
+	// then: it is logged quietly.
+	lasting bool
+
 	Config string `json:"config"`
 	Build  string `json:"build"`
 	Module string `json:"module"`

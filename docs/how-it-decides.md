@@ -2,7 +2,7 @@
 
 ## One run
 
-For every config, in name order:
+For every config, in the order of the file names:
 
 1. **Lock.** The config's lock is taken. If another run holds it, the config
    is skipped (`LOCKED`); `--wait 10m` waits instead.
@@ -76,7 +76,8 @@ on where it was.
 
 ## Failures
 
-A failed stage (`checkout`, `test`, `build`) is counted against the commit.
+A failed stage (`diff`, `checkout`, `test`, `build`) is counted against the
+commit; `diff` is the comparison of the two commits in the clone.
 While the count is below `fail_attempts` (3 by default) every run tries the
 commit again, because a push can fail for a passing reason. After that the
 build gives up on the commit:

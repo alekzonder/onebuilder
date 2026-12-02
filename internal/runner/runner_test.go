@@ -708,3 +708,53 @@ func TestRunFailureShowsNoVersion(t *testing.T) {
 		t.Fatalf("a failed build published no version and must not show the old one as its own: %+v", b)
 	}
 }
+
+// levels counts the log lines of a level that mention the text.
+func (e *env) levels(level, text string) int {
+	n := 0
+	for _, line := range strings.Split(e.log.String(), "\n") {
+		if strings.Contains(line, "level="+level) && strings.Contains(line, text) {
+			n++
+		}
+	}
+	return n
+}
+
+// Warnings and errors go to stderr, which cron mails. A state that lasts
+// is loud on the run it starts and quiet afterwards.
+func TestRunLastingStatesAreLoudOnce(t *testing.T) {
+	e := newEnv(t, failing())
+	e.commit("broken", map[string]string{"services/api/check.sh": "exit 1"})
+	for i := 0; i < 6; i++ {
+		e.run(Options{})
+	}
+	if got := e.levels("ERROR", "build failed"); got != 3 {
+		t.Fatalf("failed attempts logged as errors: %d, want 3", got)
+	}
+	if got := e.levels("WARN", "gave up") + e.levels("ERROR", "gave up"); got != 0 {
+		t.Fatalf("a build that already gave up was loud %d times", got)
+	}
+	if got := e.levels("INFO", "build gave up"); got != 3 {
+		t.Fatalf("gave up at info: %d, want 3", got)
+	}
+
+	b := newEnv(t, api())
+	b.commit("first", map[string]string{"services/api/main.go": "1"})
+	b.setFake("api", "current.json", `{"artifact":null,"error":{"message":"registry is down"}}`)
+	for i := 0; i < 4; i++ {
+		b.run(Options{})
+	}
+	if loud, quiet := b.levels("ERROR", "build blocked"), b.levels("INFO", "build blocked"); loud != 1 || quiet != 3 {
+		t.Fatalf("blocked: %d errors and %d infos, want 1 and 3", loud, quiet)
+	}
+
+	s := newEnv(t, api())
+	s.commit("first", map[string]string{"services/api/main.go": "1"})
+	s.url = filepath.Join(s.root, "gone")
+	for i := 0; i < 3; i++ {
+		s.run(Options{})
+	}
+	if loud, quiet := s.levels("ERROR", "cannot fetch"), s.levels("INFO", "cannot fetch"); loud != 1 || quiet != 2 {
+		t.Fatalf("source: %d errors and %d infos, want 1 and 2", loud, quiet)
+	}
+}

@@ -79,7 +79,7 @@ func (d *docker) run(show bool, args ...string) (string, string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if show && d.log != nil {
-		fmt.Fprintf(d.log, "$ docker %s\n", strings.Join(args, " "))
+		fmt.Fprintf(d.log, "$ docker %s\n", strings.Join(masked(args), " "))
 		cmd.Stdout = io.MultiWriter(&stdout, d.log)
 		cmd.Stderr = io.MultiWriter(&stderr, d.log)
 	}
@@ -91,6 +91,18 @@ func (d *docker) run(show bool, args ...string) (string, string, error) {
 		err = fmt.Errorf("stopped: %w", d.ctx.Err())
 	}
 	return stdout.String(), stderr.String(), err
+}
+
+// masked hides the values of build args: they are often tokens, and the
+// log ends up in files and notifications.
+func masked(args []string) []string {
+	out := append([]string{}, args...)
+	for i := 1; i < len(out); i++ {
+		if name, _, ok := strings.Cut(out[i], "="); ok && out[i-1] == "--build-arg" {
+			out[i] = name + "=***"
+		}
+	}
+	return out
 }
 
 // failure words an error of a docker command in one line.
@@ -110,10 +122,19 @@ func lastLine(s string) string {
 	return strings.Join(strings.Fields(lines[len(lines)-1]), " ")
 }
 
+// A registry that refuses to answer often words it like "not found"
+// ("repository does not exist or may require authorization"). A refusal is
+// never "there is no such image": that would start the numbering over.
 var (
-	notFoundRE = regexp.MustCompile(`(?i)manifest unknown|no such manifest|no such image|: not found|name unknown|repository does not exist`)
+	deniedRE   = regexp.MustCompile(`(?i)denied|unauthori[sz]ed|authentication|authorization|forbidden|insufficient_scope|may require`)
+	notFoundRE = regexp.MustCompile(`(?i)manifest unknown|no such manifest|no such image|: not found`)
 	noBuildxRE = regexp.MustCompile(`(?i)is not a docker command|unknown command|unknown flag|unknown shorthand flag`)
 )
+
+// missing reports whether docker said that the image does not exist.
+func missing(stderr string) bool {
+	return notFoundRE.MatchString(stderr) && !deniedRE.MatchString(stderr)
+}
 
 // labelsOf extracts the labels from "docker buildx imagetools inspect
 // --format {{json .Image}}": the image config, or for an image of several
@@ -150,7 +171,7 @@ func labelsOf(out string) (map[string]string, error) {
 func (d *docker) localLabels(ref string) (map[string]string, bool, error) {
 	out, stderr, err := d.run(false, "image", "inspect", "--format", "{{json .Config.Labels}}", ref)
 	if err != nil {
-		if notFoundRE.MatchString(stderr) {
+		if missing(stderr) {
 			return nil, false, nil
 		}
 		return nil, false, failure("docker image inspect "+ref, stderr, err)
@@ -172,7 +193,7 @@ func (d *docker) remoteLabels(ref string) (map[string]string, bool, error) {
 		return labels, err == nil, err
 	case noBuildxRE.MatchString(stderr):
 		return d.pulledLabels(ref)
-	case notFoundRE.MatchString(stderr):
+	case missing(stderr):
 		return nil, false, nil
 	}
 	return nil, false, failure("reading "+ref, stderr, err)
@@ -181,7 +202,7 @@ func (d *docker) remoteLabels(ref string) (map[string]string, bool, error) {
 // pulledLabels is the way without buildx: pull the image, then look at it.
 func (d *docker) pulledLabels(ref string) (map[string]string, bool, error) {
 	if _, stderr, err := d.run(false, "pull", "-q", ref); err != nil {
-		if notFoundRE.MatchString(stderr) {
+		if missing(stderr) {
 			return nil, false, nil
 		}
 		return nil, false, failure("docker pull "+ref, stderr, err)
@@ -203,7 +224,7 @@ func (d *docker) exists(p *params, ref string) (bool, error) {
 	switch {
 	case err == nil:
 		return true, nil
-	case notFoundRE.MatchString(stderr):
+	case missing(stderr):
 		return false, nil
 	}
 	return false, failure("looking for "+ref, stderr, err)
