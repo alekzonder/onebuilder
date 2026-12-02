@@ -1,0 +1,116 @@
+# How it decides
+
+## One run
+
+For every config, in name order:
+
+1. **Lock.** The config's lock is taken. If another run holds it, the config
+   is skipped (`LOCKED`); `--wait 10m` waits instead.
+2. **Fetch.** `source.ref` is fetched into onebuilder's clone. The commit it
+   names is the revision of this run.
+3. For every enabled build, in the order of the config:
+   1. **Gave up?** If this revision already failed `fail_attempts` times,
+      the build is skipped (`GAVE UP`).
+   2. **Nothing to do?** If an earlier run found nothing to do at this
+      revision, the build is skipped without asking its module.
+   3. **Current artifact.** The module is asked for the last published
+      artifact: its version and the commit it was built from.
+   4. **Decision.** See below.
+   5. **Checkout** of exactly the revision, into a clean tree.
+   6. **Test**, if the build has a `test` command. Then the tree is cleaned
+      again.
+   7. **Build.** The module builds and publishes the next version.
+   8. **Notification** of the outcome.
+
+A build that fails does not stop the others.
+
+## When a build runs
+
+| The last artifact | |
+|---|---|
+| does not exist | build: `no artifact yet` |
+| has no commit recorded | build: `the artifact has no revision` |
+| was built from this very commit | skip: `already built from a1b2c3d` |
+| was built from a commit that is not in the repository any more (history was rewritten) | build |
+| was built from an older commit, and a path covered by `watch` and not by `ignore` changed since | build: `changed: services/api/main.go and 2 more` |
+| was built from an older commit, and nothing watched changed | skip: `no changes in watched paths` |
+
+A file that was moved counts as removed in one place and added in another,
+so moving a file out of a watched directory is a change.
+
+`onebuilder --dry-run` shows the decisions without building. `onebuilder
+status` does the same and always asks the modules.
+
+`--build <name>` runs a build without these checks: whatever changed,
+whatever failed before.
+
+## Versions
+
+A version is a positive number. The next version is the version of the last
+artifact plus one; `1` when there is no artifact or its version is not a
+number. onebuilder stores the version nowhere: the module reads it from the
+artifact (the docker module from a label of the image the `latest` tag
+names).
+
+A version that already exists is never overwritten. When the module finds
+the number taken (a build that failed after publishing its tag but before
+moving `latest`, or a tag pushed by hand), onebuilder moves on to the next
+free number.
+
+## State
+
+Everything onebuilder keeps for a config is in `<paths.state>/<name>/`, and
+all of it can be deleted:
+
+| What | For | If it is deleted |
+|---|---|---|
+| `lock` | one run at a time | created again |
+| `src/` (or `source.dir`) | the clone | cloned again |
+| `cache/<build>` | the revision at which the build had nothing to do | the module is asked once more |
+| `failed/<build>.json` | the revision that failed, how often, at which stage | a broken commit is tried `fail_attempts` more times |
+| `blocked/<build>.json`, `failed/_source.json` | since when something is unreachable | one more notification about it |
+
+What was built and which version comes next is not there: after `rm -rf
+/var/lib/onebuilder/myapp` the next run clones, asks the registry and goes
+on where it was.
+
+## Failures
+
+A failed stage (`checkout`, `test`, `build`) is counted against the commit.
+While the count is below `fail_attempts` (3 by default) every run tries the
+commit again, because a push can fail for a passing reason. After that the
+build gives up on the commit:
+
+```console
+$ onebuilder
+GAVE UP  myapp/api    test failed 3 times at 9f8e7d6
+```
+
+It runs again when there is a new commit, with `onebuilder --retry`, or
+with `--build`. You are notified about the first failure of a commit and
+when the build gives up, not about the attempts in between; a success
+clears the count.
+
+## Blocked builds
+
+When a module cannot find out what is published (the registry is down, the
+login expired), that says nothing about the commit. The build is `BLOCKED`:
+it is not counted as a failure, it never gives up, and every run tries
+again. You get one notification when it starts and one when it is over.
+
+```console
+$ onebuilder
+BLOCKED  myapp/api    current: reading registry.example.com/myapp/api:latest failed: ... connection refused
+```
+
+The same goes for a repository that cannot be fetched: `SOURCE FAILED` once,
+`SOURCE RECOVERED` once, and no build of that config runs in between.
+
+## The lock
+
+Only one run works on a config at a time: its builds share one clone. A run
+that finds the config locked skips it and reports `LOCKED`; its exit code is
+still `0`, so a timer that fires during a long build causes no alarm.
+`--wait <duration>` waits for the lock instead, which is what you want when
+you start a build by hand while the timer's run is in progress.
+`onebuilder logrotate` takes the same lock.

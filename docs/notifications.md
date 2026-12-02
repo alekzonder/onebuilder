@@ -1,0 +1,131 @@
+# Notifications
+
+onebuilder tells [onenotify](https://github.com/alekzonder/onenotify) about
+builds, and onenotify delivers to its channels (Telegram, mail, ntfy) with
+its own queue and retries. onebuilder calls
+
+```
+onenotify [-c <notify.config>] send --title <title> --level <level> --text-file - [--tag <tag>]... [--channel <name>]...
+```
+
+with the text on standard input. The host name in front of a title is
+added by onenotify.
+
+```yaml
+notify:
+  enabled: true
+  command: onenotify        # a name in PATH or a path
+  config: ""                # onenotify's -c
+  on: [success, failure]
+  channels: []              # empty: every enabled channel
+  tags: [build]
+```
+
+`on: [failure]` keeps quiet about successful builds. Recoveries
+(`BUILD UNBLOCKED`, `SOURCE RECOVERED`) belong to `failure`: whoever heard
+about the problem hears that it is over.
+
+onebuilder must run as the same user as onenotify, or as one that can write
+to its spool.
+
+## What is sent
+
+| When | Level | Title |
+|---|---|---|
+| a version was published | `ok` | `BUILT myapp/api 13` |
+| the first failure of a commit | `error` | `BUILD FAILED myapp/api` |
+| the last attempt of a commit failed | `error` | `BUILD GAVE UP myapp/api` |
+| a module cannot read the current artifact | `error` | `BUILD BLOCKED myapp/api` |
+| it can again | `ok` | `BUILD UNBLOCKED myapp/api` |
+| the repository cannot be fetched | `error` | `SOURCE FAILED myapp` |
+| it can again | `ok` | `SOURCE RECOVERED myapp` |
+
+Attempts between the first failure and giving up are only in the log. With
+`fail_attempts: 1` there is one `BUILD FAILED` and no `BUILD GAVE UP`. A
+failure of a run asked for with `--retry` or `--build` after the build gave
+up is told about as `BUILD FAILED`.
+
+### A published version
+
+```
+[build-01] BUILT myapp/api 13
+
+artifact: registry.example.com/myapp/api:13
+module: docker
+revision: a1b2c3d fix login redirect
+previous: 12 (9f8e7d6)
+took: 2m 41s
+```
+
+`revision` is the short commit id and the first line of its message;
+`previous` is left out for the first version.
+
+### A failure
+
+```
+[build-01] BUILD FAILED myapp/api
+
+module: docker
+revision: a1b2c3d fix login redirect
+stage: test
+attempt: 1 of 3
+error: exit code 1
+output:
+ok   pkg/a
+FAIL: TestLogin (0.02s)
+```
+
+`stage` is `checkout`, `test` or `build`. A `BUILD GAVE UP` message is the
+same with the last attempt's number and ends with
+
+```
+not retried until a new commit, --retry or --build
+```
+
+### Blocked, source
+
+```
+[build-01] BUILD BLOCKED myapp/api
+
+module: docker
+error: reading registry.example.com/myapp/api:latest failed: ... connection refused
+the build is tried again on every run
+```
+
+```
+[build-01] BUILD UNBLOCKED myapp/api
+
+failed for: 1h 12m (since 2026-12-02 08:11:02 UTC)
+```
+
+`SOURCE FAILED` carries `ref:` and `error:`, `SOURCE RECOVERED` the same
+`failed for:` line. The url of the repository is never part of a message:
+it may carry a token.
+
+## Output of a failed stage
+
+A failure message ends with the last 30 lines (at most 2000 characters) of
+what the failed stage printed: the test command, or the module's build.
+Terminal colours are removed. The full output is in the build log, whose
+path is in the result (`log_file`) and under `<log.dir>/<name>/builds/`.
+
+Build output can show secrets (a token echoed by a script, a build
+argument). A build with
+
+```yaml
+    notify_output: false
+```
+
+sends failures without the `output:` part.
+
+## When onenotify does not work
+
+A notification never changes the result of a build.
+
+| onenotify | onebuilder |
+|---|---|
+| exits with `0` | delivered |
+| exits with `1` | queued; onenotify delivers with its next run |
+| exits with `2`, or cannot be started, or takes longer than 30s | a warning in onebuilder's log; the build result and the exit code stay as they are |
+
+`onebuilder validate` warns when `notify.command` is not installed.

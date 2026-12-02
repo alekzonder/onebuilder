@@ -1,0 +1,126 @@
+# Output and exit codes
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | everything was built, or there was nothing to do. A config another run is working on (`LOCKED`) is not an error |
+| `1` | at least one build failed, gave up or is blocked, or a repository cannot be fetched |
+| `2` | onebuilder could not do its job: bad arguments, a config that cannot be loaded, a missing or incompatible module, params a module does not accept, an interrupted run. The reason is on stderr |
+
+When one config of several cannot be used, the others still run and the
+exit code is `2`.
+
+## Text output
+
+One line per build, then a summary:
+
+```console
+$ onebuilder
+BUILT    myapp/api     13  a1b2c3d  (docker, 2m 41s)
+SKIP     myapp/worker  7   no changes in watched paths
+FAILED   myapp/web         test: exit code 1  (attempt 1 of 3)
+         ok   pkg/a
+         FAIL: TestLogin (0.02s)
+GAVE UP  myapp/cron        build failed 3 times at 9f8e7d6
+BLOCKED  myapp/img         current: registry is down
+LOCKED   other             another run is in progress
+FAILED   gone              source: git fetch: ... Could not resolve host
+
+5 builds: 1 built, 1 skipped, 3 failed
+```
+
+| Word | Meaning | Then |
+|---|---|---|
+| `BUILT` | a version was published | the new version, the commit, the module, how long it took |
+| `SKIP` | nothing to do | the current version, why |
+| `FAILED` | a stage failed | the stage and the error, the attempt, the last 5 lines of its output |
+| `GAVE UP` | the commit failed `fail_attempts` times and is not tried | which stage, at which commit |
+| `BLOCKED` | the module cannot read the current artifact | the error |
+| `WOULD BUILD` | with `--dry-run`: the next run builds it | the version it would get, why |
+| `LOCKED` | the config is being worked on by another run | |
+| `FAILED <config>` with `source:` | the repository cannot be fetched | the error of git |
+
+A build skipped because an earlier run already found nothing to do at this
+commit shows no version (`nothing to do at a1b2c3d`): its module is not
+asked. `onebuilder status` always asks.
+
+## JSON output
+
+`-o json` prints one document:
+
+```json
+{
+  "configs": [
+    {
+      "config": "myapp",
+      "revision": "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0",
+      "builds": [
+        {
+          "config": "myapp",
+          "build": "api",
+          "module": "docker",
+          "status": "built",
+          "version": "13",
+          "revision": "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0",
+          "ref": "registry.example.com/myapp/api:13",
+          "reason": "changed: services/api/main.go",
+          "duration_ms": 161000,
+          "log_file": "/var/log/onebuilder/myapp/builds/20261202T101502Z-api.log"
+        }
+      ]
+    }
+  ]
+}
+```
+
+| Key of a config | |
+|---|---|
+| `config` | its name |
+| `locked` | `true` when another run was in progress; nothing else is set then |
+| `revision` | the commit of `source.ref` |
+| `source_error` | why the repository could not be fetched; `builds` is empty then |
+| `builds` | one object per build that was looked at |
+
+| Key of a build | |
+|---|---|
+| `status` | `built`, `skipped`, `failed`, `gave_up`, `blocked`, `would_build` |
+| `version` | `built` and `would_build`: the new version; `skipped`: the current one; otherwise absent |
+| `revision` | the commit the run looked at |
+| `ref` | `built`: what the module calls the artifact |
+| `reason` | why the build ran or did not |
+| `stage`, `error` | `failed`, `gave_up`, `blocked`: where and why |
+| `output` | `failed`: the last 30 lines of the failed stage |
+| `attempt`, `attempts` | `failed`, `gave_up`: which attempt of how many |
+| `duration_ms` | how long the build took in this run |
+| `log_file` | the full output of the tests and of the module |
+
+## `onebuilder status`
+
+```console
+$ onebuilder status
+myapp  main at b2c3d4e
+  api     pending, next version 14: changed: services/api/main.go
+  worker  up to date, version 7: no changes in watched paths
+  web     gave up: test failed 3 times at b2c3d4e
+  img     blocked: registry is down
+```
+
+It fetches and asks the modules like a run, but builds nothing, changes no
+state and notifies nobody. `-o json` gives the document above with the
+statuses `would_build`, `skipped`, `gave_up`, `blocked`. The exit code is
+`1` when a build gave up or is blocked or a repository cannot be fetched.
+
+## Logs
+
+| File | What |
+|---|---|
+| `<log.dir>/<name>/onebuilder.log` | one line per build and per problem, at `log.level` |
+| `<log.dir>/<name>/builds/<UTC time>-<build>.log` | everything the test command and the module printed in one attempt |
+
+Warnings and errors are also printed on stderr, so cron mails them and
+systemd puts them into the journal. `--log-level debug` prints the whole
+log on stderr as well.
+
+`onebuilder logrotate` rotates `onebuilder.log` by `log.rotate` and removes
+build logs older than `log.rotate.max_age`. Run it once a day.

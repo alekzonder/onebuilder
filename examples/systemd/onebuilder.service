@@ -1,0 +1,17 @@
+[Unit]
+Description=onebuilder: build what changed
+Documentation=https://github.com/alekzonder/onebuilder
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# Secrets for ${VAR} in the configs: KEY=value lines, chmod 600. Optional.
+EnvironmentFile=-/etc/onebuilder/env
+ExecStart=/usr/local/bin/onebuilder
+# 1: a build failed, gave up or is blocked. It was reported through
+# onenotify already and is not a failure of the unit.
+SuccessExitStatus=1
+# A build may take long; the timeouts are in the configs.
+TimeoutStartSec=infinity
+Nice=10

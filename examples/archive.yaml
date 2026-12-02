@@ -1,0 +1,29 @@
+# Example: an artifact that is not a docker image, built by the "command"
+# module. The archive carries its version and commit in its file name, so
+# onebuilder still keeps no state of its own.
+name: site
+
+source:
+  url: https://github.com/me/site.git
+  ref: main
+
+builds:
+  - name: static
+    module: command
+    dir: web
+    watch: [web/, package.json]
+    ignore: ["**/*.md"]
+    test: npm test
+    env:
+      OUT: /srv/artifacts/site
+    params:
+      # Prints "<version> <revision>" of the last archive, nothing when there is none.
+      current: |
+        ls "$OUT" 2>/dev/null | sed -n 's/^site-\([0-9]*\)-\([0-9a-f]*\)\.tgz$/\1 \2/p' | sort -n | tail -n 1
+      # Exit code 0: this version number is taken.
+      exists: ls "$OUT"/site-"$VERSION"-*.tgz >/dev/null 2>&1
+      # Builds and publishes $VERSION from the commit $REVISION.
+      build: |
+        npm ci && npm run build &&
+        mkdir -p "$OUT" &&
+        tar czf "$OUT/site-$VERSION-$REVISION.tgz" -C dist .

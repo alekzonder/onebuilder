@@ -1,0 +1,10 @@
+[Unit]
+Description=onebuilder: look for changes every five minutes
+
+[Timer]
+OnBootSec=2min
+# Five minutes after the last run finished: runs never pile up.
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

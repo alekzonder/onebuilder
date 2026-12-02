@@ -1,0 +1,10 @@
+# /etc/cron.d/onebuilder
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Look for changes every five minutes. A run that finds a config still being
+# built skips it and exits with 0. The report on stdout is dropped; warnings
+# and errors on stderr are mailed by cron.
+*/5 * * * *  root  onebuilder >/dev/null
+
+# Rotate logs and remove old build logs once a day.
+29 3 * * *   root  onebuilder logrotate >/dev/null

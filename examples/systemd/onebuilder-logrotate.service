@@ -1,0 +1,6 @@
+[Unit]
+Description=onebuilder: rotate logs and remove old build logs
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/onebuilder logrotate
