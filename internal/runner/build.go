@@ -381,6 +381,8 @@ func (j *job) built(ctx context.Context, art *module.Artifact) error {
 func (j *job) fail(ctx context.Context, stage, errText, output string) error {
 	x := j.x
 	j.res.Status, j.res.Stage, j.res.Error = StatusFailed, stage, errText
+	// The version in a result is one that exists; this build made none.
+	j.res.Version = ""
 	j.res.Output = notify.Tail(output, notify.OutputLines, notify.OutputChars)
 	f, err := x.store.AddFailure(j.b.Name, x.rev, stage, x.r.now())
 	if err != nil {

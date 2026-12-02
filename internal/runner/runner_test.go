@@ -697,3 +697,14 @@ func TestRunBadParams(t *testing.T) {
 		t.Fatal("bad params are found before anything is fetched")
 	}
 }
+
+func TestRunFailureShowsNoVersion(t *testing.T) {
+	e := newEnv(t, failing())
+	e.commit("good", map[string]string{"services/api/check.sh": "exit 0"})
+	e.run(Options{})
+	e.commit("broken", map[string]string{"services/api/check.sh": "exit 1"})
+	b := one(t, e.run(Options{}), "api")
+	if b.Status != StatusFailed || b.Version != "" {
+		t.Fatalf("a failed build published no version and must not show the old one as its own: %+v", b)
+	}
+}
