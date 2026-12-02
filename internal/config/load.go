@@ -1,0 +1,298 @@
+package config
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Load reads one config file. Everything in the result is resolved:
+// defaults applied, relative paths made absolute against the directory of
+// the file, ${VAR} replaced.
+func Load(file string) (*Config, error) {
+	abs, err := filepath.Abs(file)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(abs)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read config: %w", err)
+	}
+	cfg := defaultConfig()
+	cfg.File = abs
+	main := struct {
+		*Config `yaml:",inline"`
+		Builds  []rawBuild `yaml:"builds"`
+	}{Config: cfg}
+	if err := decodeStrict(data, &main); err != nil {
+		return nil, fmt.Errorf("%s: %w", abs, err)
+	}
+	if err := cfg.validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", abs, err)
+	}
+	cfg.resolvePaths()
+	seen := map[string]bool{}
+	for i := range main.Builds {
+		b, err := cfg.build(&main.Builds[i])
+		if err != nil {
+			return nil, fmt.Errorf("%s: build #%d: %w", abs, i+1, err)
+		}
+		if seen[b.Name] {
+			return nil, fmt.Errorf("%s: duplicate build name %q", abs, b.Name)
+		}
+		seen[b.Name] = true
+		cfg.Builds = append(cfg.Builds, b)
+	}
+	return cfg, nil
+}
+
+func decodeStrict(data []byte, out any) error {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(out); err != nil && !errors.Is(err, io.EOF) {
+		// yaml names the Go type the key was not found in; that says
+		// nothing to a user.
+		return errors.New(inType.ReplaceAllString(err.Error(), "field $1 not found"))
+	}
+	return nil
+}
+
+var inType = regexp.MustCompile(`field (\S+) not found in type [^\n]*`)
+
+func (c *Config) validate() error {
+	switch {
+	case c.Name == "":
+		return errors.New(`"name" is required`)
+	case !NameRE.MatchString(c.Name):
+		return fmt.Errorf("invalid config name %q: use lower-case letters, digits, '_', '.', '-' and start with a letter or digit", c.Name)
+	}
+	switch c.Log.Level {
+	case "debug", "info", "warn", "error":
+	default:
+		return fmt.Errorf("log.level: %q is not one of debug, info, warn, error", c.Log.Level)
+	}
+	if c.Log.Format != "text" && c.Log.Format != "json" {
+		return fmt.Errorf("log.format: %q is not one of text, json", c.Log.Format)
+	}
+	if c.Source.URL == "" {
+		return errors.New("source.url is required")
+	}
+	url, err := expandString(c.Source.URL)
+	if err != nil {
+		return fmt.Errorf("source.url: %w", err)
+	}
+	c.Source.URL = url
+	switch {
+	case c.Source.Ref == "":
+		return errors.New("source.ref must not be empty")
+	case c.Source.Timeout <= 0:
+		return errors.New("source.timeout must be positive")
+	case c.Notify.Command == "":
+		return errors.New("notify.command must not be empty")
+	case c.Defaults.Timeout <= 0:
+		return errors.New("defaults.timeout must be positive")
+	case c.Defaults.TestTimeout <= 0:
+		return errors.New("defaults.test_timeout must be positive")
+	case c.Defaults.FailAttempts < 1:
+		return errors.New("defaults.fail_attempts must be at least 1")
+	case c.Defaults.Version.Strategy != StrategyIncrement:
+		return fmt.Errorf("defaults.version.strategy: %q is not supported (known: %s)", c.Defaults.Version.Strategy, StrategyIncrement)
+	}
+	for _, on := range c.Notify.On {
+		if on != OnSuccess && on != OnFailure {
+			return fmt.Errorf("notify.on: %q is not one of %s, %s", on, OnSuccess, OnFailure)
+		}
+	}
+	return nil
+}
+
+// resolvePaths makes relative paths relative to the config file.
+func (c *Config) resolvePaths() {
+	base := filepath.Dir(c.File)
+	for _, p := range []*string{&c.Log.Dir, &c.Paths.Modules, &c.Paths.State, &c.Source.Dir, &c.Source.SSHKey, &c.Notify.Config} {
+		if *p != "" && !filepath.IsAbs(*p) {
+			*p = filepath.Join(base, *p)
+		}
+	}
+}
+
+// cleanDir returns the build's directory in a canonical form, or an error
+// when it would leave the repository.
+func cleanDir(dir string) (string, error) {
+	if dir == "" {
+		return ".", nil
+	}
+	clean := filepath.ToSlash(filepath.Clean(dir))
+	if filepath.IsAbs(dir) || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", fmt.Errorf("dir %q must be a relative path inside the repository", dir)
+	}
+	return clean, nil
+}
+
+func (c *Config) build(raw *rawBuild) (Build, error) {
+	b := Build{
+		Name:          raw.Name,
+		Module:        raw.Module,
+		Enabled:       true,
+		Watch:         raw.Watch,
+		Ignore:        raw.Ignore,
+		Test:          raw.Test,
+		Timeout:       time.Duration(c.Defaults.Timeout),
+		TestTimeout:   time.Duration(c.Defaults.TestTimeout),
+		FailAttempts:  c.Defaults.FailAttempts,
+		KeepTestFiles: raw.KeepTestFiles,
+		NotifyOutput:  true,
+	}
+	switch {
+	case b.Name == "":
+		return b, errors.New(`"name" is required`)
+	case !NameRE.MatchString(b.Name):
+		return b, fmt.Errorf("invalid build name %q: use lower-case letters, digits, '_', '.', '-' and start with a letter or digit", b.Name)
+	case b.Module == "":
+		return b, fmt.Errorf(`build %q: "module" is required`, b.Name)
+	case !moduleNameRE.MatchString(b.Module):
+		return b, fmt.Errorf("build %q: invalid module name %q: use lower-case letters, digits, '_', '-'", b.Name, b.Module)
+	}
+	if err := b.override(raw); err != nil {
+		return b, fmt.Errorf("build %q: %w", b.Name, err)
+	}
+	if err := b.expand(raw); err != nil {
+		return b, fmt.Errorf("build %q: %w", b.Name, err)
+	}
+	return b, nil
+}
+
+// override applies what the build sets itself over the defaults.
+func (b *Build) override(raw *rawBuild) error {
+	if raw.Enabled != nil {
+		b.Enabled = *raw.Enabled
+	}
+	if raw.NotifyOutput != nil {
+		b.NotifyOutput = *raw.NotifyOutput
+	}
+	if raw.Timeout != nil {
+		b.Timeout = time.Duration(*raw.Timeout)
+	}
+	if raw.TestTimeout != nil {
+		b.TestTimeout = time.Duration(*raw.TestTimeout)
+	}
+	if raw.FailAttempts != nil {
+		b.FailAttempts = *raw.FailAttempts
+	}
+	switch {
+	case b.Timeout <= 0:
+		return errors.New("timeout must be positive")
+	case b.TestTimeout <= 0:
+		return errors.New("test_timeout must be positive")
+	case b.FailAttempts < 1:
+		return errors.New("fail_attempts must be at least 1")
+	}
+	dir, err := cleanDir(raw.Dir)
+	if err != nil {
+		return err
+	}
+	b.Dir = dir
+	if len(b.Watch) == 0 {
+		b.Watch = []string{"**"}
+		if dir != "." {
+			b.Watch = []string{dir + "/"}
+		}
+	}
+	return nil
+}
+
+// expand replaces ${VAR} in the build's env and params.
+func (b *Build) expand(raw *rawBuild) error {
+	if len(raw.Env) > 0 {
+		b.Env = make(map[string]string, len(raw.Env))
+		for k, v := range raw.Env {
+			e, err := expandString(v)
+			if err != nil {
+				return fmt.Errorf("env.%s: %w", k, err)
+			}
+			b.Env[k] = e
+		}
+	}
+	params := map[string]any{}
+	if raw.Params != nil {
+		expanded, err := expandEnv(raw.Params)
+		if err != nil {
+			return fmt.Errorf("params: %w", err)
+		}
+		params, _ = expanded.(map[string]any)
+	}
+	data, err := json.Marshal(params)
+	if err != nil {
+		return fmt.Errorf("params cannot be passed to a module: %w", err)
+	}
+	b.Params = data
+	return nil
+}
+
+// expandEnv replaces ${VAR} in every string of v with the environment value.
+func expandEnv(v any) (any, error) {
+	switch x := v.(type) {
+	case string:
+		return expandString(x)
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, item := range x {
+			e, err := expandEnv(item)
+			if err != nil {
+				return nil, err
+			}
+			out[k] = e
+		}
+		return out, nil
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			e, err := expandEnv(item)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = e
+		}
+		return out, nil
+	}
+	return v, nil
+}
+
+// expandString replaces ${VAR} with the environment value. "$${VAR}"
+// produces a literal "${VAR}"; any other "$" is left alone. An undefined
+// variable is an error that names the variable and never a value.
+func expandString(s string) (string, error) {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		rest := s[i:]
+		switch {
+		case strings.HasPrefix(rest, "$${"):
+			b.WriteString("${")
+			i += 2
+		case strings.HasPrefix(rest, "${"):
+			end := strings.IndexByte(rest, '}')
+			if end < 0 {
+				return "", errors.New("a value has a \"${\" without the closing \"}\"; write \"$${\" for a literal \"${\"")
+			}
+			name := rest[2:end]
+			val, ok := os.LookupEnv(name)
+			if !ok {
+				return "", fmt.Errorf("environment variable %s is not set (used as ${%s})", name, name)
+			}
+			b.WriteString(val)
+			i += end
+		default:
+			b.WriteByte(s[i])
+		}
+	}
+	return b.String(), nil
+}

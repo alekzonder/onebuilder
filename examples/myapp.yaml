@@ -1,0 +1,74 @@
+# Example onebuilder config: one file per repository.
+# Copy to /etc/onebuilder/myapp.yaml and adjust.
+# Check it with:  onebuilder validate -c /etc/onebuilder/myapp.yaml
+
+# Required, unique on the host. Names the state and log directories:
+#   <paths.state>/<name>/, <log.dir>/<name>/onebuilder.log
+name: myapp
+
+log:
+  level: info               # debug | info | warn | error; --log-level overrides
+  dir: /var/log/onebuilder
+  format: text              # text | json
+  rotate:                   # used by "onebuilder logrotate"
+    max_size: 10MB
+    keep: 5
+    max_age: 30d            # also the age at which build logs are removed
+    compress: true
+
+paths:
+  modules: /usr/lib/onebuilder/modules
+  state: /var/lib/onebuilder        # lock, clone, cache, failure memory; safe to delete
+
+source:
+  url: git@github.com:me/myapp.git  # required
+  ref: main                         # a branch or a tag
+  dir: ""                           # where the clone lives; default <paths.state>/<name>/src
+  ssh_key: ""                       # a key for git over ssh; empty: the user's own setup
+  timeout: 5m
+
+notify:
+  enabled: true
+  command: onenotify        # a name in PATH or a path
+  config: ""                # passed to onenotify as -c; empty: its default config
+  on: [success, failure]    # what to tell about
+  channels: []              # empty: every enabled channel of onenotify
+  tags: [build]
+
+defaults:                   # for builds that do not set the key themselves
+  timeout: 30m              # one "build" call of a module
+  test_timeout: 30m
+  fail_attempts: 3          # failures of one commit before the build gives up
+  version:
+    strategy: increment     # the only strategy
+
+builds:
+  - name: api               # required, unique in the config
+    module: docker          # required
+    enabled: true
+    dir: services/api       # where tests and the build run, from the repository root
+    watch: [services/api/, libs/common/]   # build when a change touches these; default: dir
+    ignore: ["**/*.md"]
+    test: make test         # run by sh -c in dir before the build; unset: no tests
+    env:                    # added to the environment of the tests and of the module
+      GOFLAGS: -mod=vendor
+    timeout: 20m
+    test_timeout: 10m
+    fail_attempts: 3
+    keep_test_files: false  # true: do not clean the tree between tests and build
+    notify_output: true     # false: a failure notification carries no output
+    params:                 # input of the module, see the module's page
+      image: registry.example.com/myapp/api
+
+  - name: worker
+    module: docker
+    dir: services/worker
+    watch: [services/worker/, libs/common/]
+    params:
+      image: registry.example.com/myapp/worker
+      dockerfile: Dockerfile
+      context: .
+      build_args:
+        GO_VERSION: "1.26"
+      platform: linux/amd64
+      tags: [stable]
