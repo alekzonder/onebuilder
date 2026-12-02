@@ -23,6 +23,11 @@ Rules for anyone (human or AI agent) changing this repository.
 - User-visible changes (config keys, module params, CLI flags and output, the
   text of notifications, state file formats, the module protocol) must be
   reflected in `docs/`.
+- `docs/` is published as a site (Blume). Pages link to each other by site
+  route, `[Configuration](/configuration#anchor)`, never by `.md` path; a page
+  sets its title in the front matter (`title: ...`) and has no `# ` heading.
+  `make docs-build` must pass when `docs/` changes. See "Documentation site"
+  in `docs/development.md`.
 - Everything the program prints, logs or sends is English.
 
 ## Repository map
@@ -43,7 +48,9 @@ Rules for anyone (human or AI agent) changing this repository.
 | `internal/rotate` | `onebuilder logrotate` |
 | `internal/cli` | cobra commands |
 | `internal/testmods` | module executables for tests, including a fake one |
-| `docs/` | user documentation (Markdown) |
+| `docs/` | user documentation (Markdown), the Blume site published to https://alekzonder.github.io/onebuilder |
+| `scripts/` | documentation link check and publishing |
+| `.github/workflows/` | CI: `check`, and `release` for tags `v*` |
 | `docs/superpowers/` | the design and the implementation plan |
 
 ## Design rules that must hold

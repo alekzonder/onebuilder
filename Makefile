@@ -2,12 +2,13 @@ VERSION ?= dev
 PKG := github.com/alekzonder/onebuilder
 LDFLAGS := -s -w -X $(PKG)/internal/version.Version=$(VERSION)
 MODULES := $(patsubst cmd/onebuilder-%,%,$(wildcard cmd/onebuilder-*))
+PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 GOLANGCI_VERSION := v2.15.0
 GOLANGCI := $(CURDIR)/bin/golangci-lint
 
 export CGO_ENABLED ?= 0
 
-.PHONY: help build test fmt fmt-check vet lint check clean
+.PHONY: help build test fmt fmt-check vet lint check release-assets docs-build docs clean
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -38,6 +39,27 @@ lint: $(GOLANGCI) ## Run golangci-lint (includes cyclomatic complexity <= 25)
 	$(GOLANGCI) run ./...
 
 check: fmt-check vet lint test ## Run every check; must pass before finishing work
+
+release-assets: ## Cross-build release assets and checksums into dist/release/
+	@rm -rf dist/release && mkdir -p dist/release
+	@for p in $(PLATFORMS); do \
+		os=$${p%/*}; arch=$${p#*/}; \
+		echo "build $$os/$$arch"; \
+		GOOS=$$os GOARCH=$$arch go build -ldflags '$(LDFLAGS)' -o dist/release/onebuilder_$${os}_$${arch} ./cmd/onebuilder || exit 1; \
+		for m in $(MODULES); do \
+			GOOS=$$os GOARCH=$$arch go build -ldflags '$(LDFLAGS)' -o dist/release/onebuilder-$${m}_$${os}_$${arch} ./cmd/onebuilder-$$m || exit 1; \
+		done; \
+	done
+	@cd dist/release && sha256sum onebuilder* > checksums.txt
+
+docs-build: ## Check links and build the documentation site into docs/dist/
+	scripts/docs-check-links-test.sh
+	scripts/docs-check-links.sh
+	@if [ ! -d docs/node_modules ]; then cd docs && npm ci; fi
+	cd docs && npm run doctor && npm run build
+
+docs: ## Build the documentation site and publish it to branch docs
+	scripts/publish-docs.sh
 
 clean: ## Remove build output
 	rm -rf dist

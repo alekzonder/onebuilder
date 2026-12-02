@@ -1,4 +1,8 @@
-# The `command` module
+---
+title: command module
+sidebar:
+  label: command
+---
 
 For everything that has no module of its own: an archive, a package, a
 binary uploaded somewhere. Commands of the config say what is published and
@@ -43,7 +47,7 @@ build's `env` and:
 
 `${VAR}` in a param is replaced from onebuilder's environment when the
 config is loaded; `$VAR` without braces is left for the shell. See
-[Configuration](../configuration.md#environment-variables).
+[Configuration](/configuration#environment-variables).
 
 ## `current`
 
@@ -56,7 +60,7 @@ must be able to tell its version and its commit.
 | nothing, exit code `0` | no artifact yet: version `1` is built |
 | `12 9f8e7d6c...` | version `12`, built from that commit |
 | `12` | version `12`, commit unknown: the next run builds once |
-| anything, exit code not `0` | it could not find out: the build is [blocked](../how-it-decides.md#blocked-builds). The last line of its stderr is the error |
+| anything, exit code not `0` | it could not find out: the build is [blocked](/how-it-decides#blocked-builds). The last line of its stderr is the error |
 
 Print the full commit id as it was given in `$REVISION`. A failure to
 reach the place must be an exit code other than `0`, not empty output:

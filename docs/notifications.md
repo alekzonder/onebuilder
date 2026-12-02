@@ -1,4 +1,6 @@
-# Notifications
+---
+title: Notifications
+---
 
 onebuilder tells [onenotify](https://github.com/alekzonder/onenotify) about
 builds, and onenotify delivers to its channels (Telegram, mail, ntfy) with

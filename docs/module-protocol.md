@@ -1,4 +1,6 @@
-# Module protocol
+---
+title: Module protocol
+---
 
 A module teaches onebuilder one kind of artifact. It is an executable named
 `onebuilder-<name>` in the modules directory (`paths.modules`), written in

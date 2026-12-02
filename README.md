@@ -60,6 +60,7 @@ took: 2m 41s
 
 ```sh
 # 1. build onebuilder and its modules, install them
+#    (or download a release: https://alekzonder.github.io/onebuilder/getting-started)
 make build
 install -D dist/onebuilder /usr/local/bin/onebuilder
 install -D -t /usr/lib/onebuilder/modules dist/modules/*
@@ -98,14 +99,14 @@ daemon and a login to the registry (`docker login`); for notifications
 
 | | |
 |---|---|
-| [Getting started](docs/getting-started.md) | install, first config, cron and systemd |
-| [Configuration](docs/configuration.md) | every config key, defaults, `${VAR}` |
-| [How it decides](docs/how-it-decides.md) | when a build runs, versions, state, failures, blocked builds |
-| [Notifications](docs/notifications.md) | what is sent through onenotify and when |
-| [Output and exit codes](docs/output-and-exit-codes.md) | text and JSON output, exit codes, logs |
-| Modules | [docker](docs/modules/docker.md), [command](docs/modules/command.md) |
-| [Module protocol](docs/module-protocol.md) | write your own module, in any language |
-| [Development](docs/development.md) | build, test, layout |
+| [Getting started](https://alekzonder.github.io/onebuilder/getting-started) | install, first config, cron and systemd |
+| [Configuration](https://alekzonder.github.io/onebuilder/configuration) | every config key, defaults, `${VAR}` |
+| [How it decides](https://alekzonder.github.io/onebuilder/how-it-decides) | when a build runs, versions, state, failures, blocked builds |
+| [Notifications](https://alekzonder.github.io/onebuilder/notifications) | what is sent through onenotify and when |
+| [Output and exit codes](https://alekzonder.github.io/onebuilder/output-and-exit-codes) | text and JSON output, exit codes, logs |
+| Modules | [docker](https://alekzonder.github.io/onebuilder/modules/docker), [command](https://alekzonder.github.io/onebuilder/modules/command) |
+| [Module protocol](https://alekzonder.github.io/onebuilder/module-protocol) | write your own module, in any language |
+| [Development](https://alekzonder.github.io/onebuilder/development) | build, test, release |
 
 `onebuilder --help` and `onebuilder <command> --help` describe every command and flag.
 

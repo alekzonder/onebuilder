@@ -1,4 +1,8 @@
-# The `docker` module
+---
+title: docker module
+sidebar:
+  label: docker
+---
 
 Builds a docker image, publishes it under its version and moves the
 `latest` tag to it. The version and the commit are labels of the image, and
@@ -76,7 +80,7 @@ reads the labels of `<image>:<latest_tag>` in the registry:
 | the tag does not exist | no artifact yet: version `1` is built |
 | the labels are there | that version and commit |
 | the image has no version label | an artifact without a version: version `1` is built next, or the first free number |
-| the registry cannot be reached, or refuses to answer (the login expired, no access) | the build is [blocked](../how-it-decides.md#blocked-builds), nothing is built |
+| the registry cannot be reached, or refuses to answer (the login expired, no access) | the build is [blocked](/how-it-decides#blocked-builds), nothing is built |
 
 A refusal is never taken for "the tag does not exist", because that would
 start the numbering over. Some registries (Docker Hub among them) answer

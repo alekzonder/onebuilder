@@ -1,4 +1,6 @@
-# Configuration
+---
+title: Configuration
+---
 
 A config is one YAML file for one repository. Unknown keys are errors, so a
 typo never goes unnoticed. Check configs without fetching or building
@@ -167,8 +169,8 @@ process, so also of `docker build` and of the commands of the `command`
 module.
 
 **`fail_attempts`**, **`notify_output`**: see
-[How it decides](how-it-decides.md#failures) and
-[Notifications](notifications.md#output-of-a-failed-stage).
+[How it decides](/how-it-decides#failures) and
+[Notifications](/notifications#output-of-a-failed-stage).
 
 ## Environment variables
 

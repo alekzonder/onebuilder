@@ -1,4 +1,6 @@
-# How it decides
+---
+title: How it decides
+---
 
 ## One run
 
