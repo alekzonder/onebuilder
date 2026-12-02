@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/alekzonder/onebuilder/internal/plan"
 )
 
 // Load reads one config file. Everything in the result is resolved:
@@ -201,6 +203,12 @@ func (b *Build) override(raw *rawBuild) error {
 		return err
 	}
 	b.Dir = dir
+	if err := plan.Validate(b.Watch); err != nil {
+		return fmt.Errorf("watch: %w", err)
+	}
+	if err := plan.Validate(b.Ignore); err != nil {
+		return fmt.Errorf("ignore: %w", err)
+	}
 	if len(b.Watch) == 0 {
 		b.Watch = []string{"**"}
 		if dir != "." {

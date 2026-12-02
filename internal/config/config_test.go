@@ -242,6 +242,8 @@ func TestInvalid(t *testing.T) {
 		{"log level", minimal + "log: { level: loud }\n", "log.level"},
 		{"unset var in params", build("    params: { image: \"${OB_NOT_SET_1}/x\" }\n"), "environment variable OB_NOT_SET_1 is not set"},
 		{"unset var in env", build("    env: { A: \"${OB_NOT_SET_2}\" }\n"), "environment variable OB_NOT_SET_2 is not set"},
+		{"bad watch pattern", build("    watch: [\"a[\"]\n"), "watch: invalid pattern"},
+		{"bad ignore pattern", build("    ignore: [\"/abs\"]\n"), "ignore: invalid pattern"},
 		{"unset var in url", "name: app\nsource: { url: \"${OB_NOT_SET_3}\" }\n", "environment variable OB_NOT_SET_3 is not set"},
 	}
 	for _, c := range cases {
