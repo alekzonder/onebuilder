@@ -42,8 +42,9 @@ took: 2m 41s
 - **A build runs when its paths changed.** Every build lists the paths it is
   made of (`watch`, minus `ignore`). onebuilder compares the commit the last
   artifact was built from with the commit of the branch; a build runs only
-  when the difference touches its paths. Several builds can come from one
-  repository.
+  when the difference touches its paths; a build without `watch` runs on
+  every new commit. Several builds can come from one repository, and their
+  list can be kept in the repository itself (`source.builds_file`).
 - **The artifact is the state.** The version and the commit are stored in
   the artifact itself (labels of a docker image). The next version is the
   last one plus one. onebuilder's own directory holds a clone, a lock and a
@@ -162,6 +163,8 @@ source:
   dir: ""                            # where the clone lives; default <state>/<name>/src
   ssh_key: ""                        # a private key for git over ssh
   timeout: 5m                        # for one git command
+  builds_file: ""                    # read the builds from this file of the repository
+                                     # instead of "builds" below; see "Builds in the repository"
 
 notify:
   enabled: true
@@ -183,7 +186,7 @@ builds:
     module: docker          # REQUIRED. module name: [a-z0-9][a-z0-9_-]*
     enabled: true           # false: the build does not run, except with --build
     dir: services/api       # working directory of tests and build; default "."
-    watch: [services/api/, libs/common/]
+    watch: [services/api/, libs/common/]   # unset: build on every new commit
     ignore: ["**/*.md"]
     test: make test         # run by sh -c in dir; unset: no tests
     env:                    # added to the environment of the tests and of the module
@@ -198,7 +201,8 @@ builds:
 ```
 
 Only `name`, `source.url` and, for a build, `name` and `module` are
-required; the values above are the defaults for root. Sizes accept `B`,
+required; `builds` is written either here or, with `source.builds_file`, in
+the repository; the values above are the defaults for root. Sizes accept `B`,
 `KB`, `MB`, `GB`, `TB` (1024-based); durations accept `ms`, `s`, `m`, `h`,
 `d`, `w` and combinations such as `1h30m`. Timeouts must be positive,
 `fail_attempts` at least `1`.
@@ -244,6 +248,74 @@ large repository.
 
 `ref` is fetched on every run; the commit it names is what a run looks at.
 
+## Builds in the repository
+
+The builds can be kept in the repository they are built from, so that a new
+service and the build of it arrive with one commit. The config on the host
+names the file and holds everything else:
+
+```yaml
+# /etc/onebuilder/myapp.yaml
+name: myapp
+source:
+  url: git@github.com:me/myapp.git
+  builds_file: .onebuilder.yaml     # relative to the root of the repository
+defaults:
+  fail_attempts: 3
+```
+
+```yaml
+# .onebuilder.yaml in the repository
+builds:
+  - name: api
+    module: docker
+    dir: services/api
+    test: make test
+    params:
+      image: "${REGISTRY}/myapp/api"
+  - name: worker
+    module: docker
+    dir: services/worker
+    params:
+      image: "${REGISTRY}/myapp/worker"
+```
+
+- It is one or the other: a config with `source.builds_file` must not have
+  `builds` of its own.
+- The file has one key, `builds`, with builds written exactly as in a
+  config. Any other key is an error. An empty file or `builds: []` means
+  there is nothing to build.
+- `defaults` of the config apply to these builds, and `${VAR}` is replaced
+  from the environment onebuilder runs in.
+- On every run the file is read from the commit that was just fetched; it
+  is never read from an older commit. A build added to the file is built by
+  the next run (`no artifact yet`). A build removed from the file is not
+  looked at any more; its artifacts stay where they are.
+- When the file changed since a build's artifact was built, the build runs,
+  whatever its `watch` and `ignore` say: a change of the file rebuilds
+  every build of it once.
+
+Whoever can push to the repository decides what runs on the host: which
+module, which `test` command, which environment variables go into `params`.
+That was already so for the `test` command and the Dockerfile; give the
+build host only what such a build may use.
+
+**A file that cannot be used.** The file is missing in the commit, is not
+valid YAML, has an unknown key, names a module that is not installed, uses
+a `${VAR}` that is not set, or has `params` the module does not accept
+(checked for every enabled build, also when `--build` names one build;
+a disabled build is checked only by the run whose `--build` names it, and
+what is wrong with it, like a name the file does not have, ends that run
+with exit code `2`).
+Then nothing of the config is built, the run reports
+`FAILED myapp  builds: .onebuilder.yaml at a1b2c3d: ...` and exits with `1`.
+You are notified once (`BUILDS FILE FAILED`) and once more when a commit
+fixes the file (`BUILDS FILE RECOVERED`).
+
+`onebuilder validate` does not fetch, so for such a config it checks only
+the config on the host. `onebuilder status` fetches and checks the builds
+too, without building anything.
+
 ## A build
 
 **`dir`** is where the `test` command and the module work, relative to the
@@ -262,10 +334,15 @@ is covered by `watch` and not by `ignore`:
 | `services/*/Dockerfile` | the Dockerfile of every service |
 | `**` | everything |
 
-Without `watch` a build watches its `dir`; with `dir: .` that is the whole
-repository. Shared code a build depends on must be listed:
-`watch: [services/api/, libs/common/]`. A change of the onebuilder config
-itself starts nothing; use `--build`.
+Without `watch` a build runs on every new commit, whatever it changed;
+`ignore` still applies, so `ignore: ["**/*.md"]` alone means "every commit
+that changes more than documentation". To build only when the build's own
+directory changes, say so: `watch: [services/api/]`, and list the shared
+code the build depends on: `watch: [services/api/, libs/common/]`. A change
+of the onebuilder config on the host starts nothing; use `--build` or
+`--rebuild`. A change of the
+[builds file in the repository](#builds-in-the-repository) starts every
+build of it.
 
 **`test`** is run by `sh -c` in `dir` after the checkout. A non-zero exit
 code or `test_timeout` fails the build before anything is built. Its
@@ -608,10 +685,13 @@ builds:
       image: registry.example.com/myapp/api
   - name: worker
     module: docker
-    dir: services/worker
+    dir: services/worker                   # no "watch": build on every new commit
     params:
       image: registry.example.com/myapp/worker
 ```
+
+The builds can also live in the repository itself, next to the code they
+build: see [Builds in the repository](/configuration#builds-in-the-repository).
 
 Check it. Nothing is fetched or built:
 
@@ -643,7 +723,8 @@ BUILT  myapp/worker  1  7fdcfe4  (docker, 31s)
 
 The registry now has `myapp/api:1` and `myapp/api:latest`, both the same
 image, labelled with its version and commit. Run it again and nothing
-happens until a commit touches a watched path:
+happens until there is a new commit: one that touches a watched path for
+`api`, any commit for `worker`:
 
 ```console
 $ onebuilder
@@ -706,6 +787,7 @@ second run finds the config locked, prints `LOCKED` and exits with `0`.
 ```sh
 onebuilder status                       # what is published, what is waiting
 onebuilder --build myapp/api            # build one build now, whatever changed
+onebuilder --rebuild                    # build every enabled build now
 onebuilder --retry                      # try again what gave up
 onebuilder paths                        # where everything is
 tail /var/log/onebuilder/myapp/onebuilder.log
@@ -725,7 +807,10 @@ For every config, in the order of the file names:
    is skipped (`LOCKED`); `--wait 10m` waits instead.
 2. **Fetch.** `source.ref` is fetched into onebuilder's clone. The commit it
    names is the revision of this run.
-3. For every enabled build, in the order of the config:
+3. **Builds.** With `source.builds_file` the builds are read from that file
+   of the fetched commit; see
+   [Builds in the repository](/configuration#builds-in-the-repository).
+4. For every enabled build, in the order of the config:
    1. **Gave up?** If this revision already failed `fail_attempts` times,
       the build is skipped (`GAVE UP`).
    2. **Nothing to do?** If an earlier run found nothing to do at this
@@ -750,7 +835,11 @@ A build that fails does not stop the others.
 | was built from this very commit | skip: `already built from a1b2c3d` |
 | was built from a commit that is not in the repository any more (history was rewritten) | build |
 | was built from an older commit, and a path covered by `watch` and not by `ignore` changed since | build: `changed: services/api/main.go and 2 more` |
+| was built from an older commit, and the builds file of the repository (`source.builds_file`) changed since | build: `changed: .onebuilder.yaml` |
 | was built from an older commit, and nothing watched changed | skip: `no changes in watched paths` |
+
+A build without `watch` watches everything: it runs on every new commit
+that changes a path its `ignore` does not cover.
 
 A file that was moved counts as removed in one place and added in another,
 so moving a file out of a watched directory is a change.
@@ -759,7 +848,9 @@ so moving a file out of a watched directory is a change.
 status` does the same and always asks the modules.
 
 `--build <name>` runs a build without these checks: whatever changed,
-whatever failed before.
+whatever failed before. `--rebuild` does that for every enabled build of the
+configs of the run; a build with `enabled: false` runs only when `--build`
+names it. The two flags cannot be combined.
 
 ## Versions
 
@@ -785,7 +876,7 @@ all of it can be deleted:
 | `src/` (or `source.dir`) | the clone | cloned again |
 | `cache/<build>` | the revision at which the build had nothing to do | the module is asked once more |
 | `failed/<build>.json` | the revision that failed, how often, at which stage | a broken commit is tried `fail_attempts` more times |
-| `blocked/<build>.json`, `failed/_source.json` | since when something is unreachable | one more notification about it |
+| `blocked/<build>.json`, `failed/_source.json`, `failed/_builds.json` | since when something is unreachable or the builds file is broken | one more notification about it |
 
 What was built and which version comes next is not there: after `rm -rf
 /var/lib/onebuilder/myapp` the next run clones, asks the registry and goes
@@ -804,8 +895,8 @@ $ onebuilder
 GAVE UP  myapp/api    test failed 3 times at 9f8e7d6
 ```
 
-It runs again when there is a new commit, with `onebuilder --retry`, or
-with `--build`. You are notified about the first failure of a commit and
+It runs again when there is a new commit, with `onebuilder --retry`, with
+`--build` or with `--rebuild`. You are notified about the first failure of a commit and
 when the build gives up, not about the attempts in between; a success
 clears the count.
 
@@ -822,7 +913,10 @@ BLOCKED  myapp/api    current: reading registry.example.com/myapp/api:latest fai
 ```
 
 The same goes for a repository that cannot be fetched: `SOURCE FAILED` once,
-`SOURCE RECOVERED` once, and no build of that config runs in between.
+`SOURCE RECOVERED` once, and no build of that config runs in between. And
+for a [builds file in the repository](/configuration#builds-in-the-repository)
+that cannot be used: `BUILDS FILE FAILED` once, however many commits keep it
+broken, `BUILDS FILE RECOVERED` once.
 
 ## The lock
 
@@ -1371,7 +1465,7 @@ notify:
 ```
 
 `on: [failure]` keeps quiet about successful builds. Recoveries
-(`BUILD UNBLOCKED`, `SOURCE RECOVERED`) belong to `failure`: whoever heard
+(`BUILD UNBLOCKED`, `SOURCE RECOVERED`, `BUILDS FILE RECOVERED`) belong to `failure`: whoever heard
 about the problem hears that it is over.
 
 onebuilder must run as the same user as onenotify, or as one that can write
@@ -1388,10 +1482,12 @@ to its spool.
 | it can again | `ok` | `BUILD UNBLOCKED myapp/api` |
 | the repository cannot be fetched | `error` | `SOURCE FAILED myapp` |
 | it can again | `ok` | `SOURCE RECOVERED myapp` |
+| the builds file of the repository cannot be used | `error` | `BUILDS FILE FAILED myapp` |
+| it can again | `ok` | `BUILDS FILE RECOVERED myapp` |
 
 Attempts between the first failure and giving up are only in the log. With
 `fail_attempts: 1` there is one `BUILD FAILED` and no `BUILD GAVE UP`. A
-failure of a run asked for with `--retry` or `--build` after the build gave
+failure of a run asked for with `--retry`, `--build` or `--rebuild` after the build gave
 up is told about as `BUILD FAILED`.
 
 ### A published version
@@ -1428,7 +1524,7 @@ FAIL: TestLogin (0.02s)
 same with the last attempt's number and ends with
 
 ```
-not retried until a new commit, --retry or --build
+not retried until a new commit, --retry, --build or --rebuild
 ```
 
 ### Blocked, source
@@ -1450,6 +1546,29 @@ failed for: 1h 12m (since 2026-12-02 08:11:02 UTC)
 `SOURCE FAILED` carries `ref:` and `error:`, `SOURCE RECOVERED` the same
 `failed for:` line. The url of the repository is never part of a message:
 it may carry a token.
+
+### The builds file
+
+With [`source.builds_file`](/configuration#builds-in-the-repository):
+
+```
+[build-01] BUILDS FILE FAILED myapp
+
+file: .onebuilder.yaml
+revision: a1b2c3d
+error: build #2: build "worker": "module" is required
+nothing is built until the file is fixed
+```
+
+```
+[build-01] BUILDS FILE RECOVERED myapp
+
+file: .onebuilder.yaml
+failed for: 1h 12m (since 2026-12-02 08:11:02 UTC)
+```
+
+The failure is told about once, also when later commits break the file in
+another way.
 
 ## Output of a failed stage
 
@@ -1489,8 +1608,8 @@ Source: https://alekzonder.github.io/onebuilder/output-and-exit-codes
 | Code | Meaning |
 |---|---|
 | `0` | everything was built, or there was nothing to do. A config another run is working on (`LOCKED`) is not an error |
-| `1` | at least one build failed, gave up or is blocked, or a repository cannot be fetched |
-| `2` | onebuilder could not do its job: bad arguments, a config that cannot be loaded, a missing or incompatible module, params a module does not accept, an interrupted run. The reason is on stderr |
+| `1` | at least one build failed, gave up or is blocked, a repository cannot be fetched, or the builds file of a repository cannot be used |
+| `2` | onebuilder could not do its job: bad arguments, a config that cannot be loaded, a missing or incompatible module, params a module does not accept, an interrupted run. The reason is on stderr. With `source.builds_file` a module or params problem of an enabled build is a problem of the builds file: code `1` |
 
 When one config of several cannot be used, the others still run and the
 exit code is `2`.
@@ -1524,6 +1643,7 @@ FAILED   gone              source: git fetch: ... Could not resolve host
 | `WOULD BUILD` | with `--dry-run`: the next run builds it | the version it would get, why |
 | `LOCKED` | the config is being worked on by another run | |
 | `FAILED <config>` with `source:` | the repository cannot be fetched | the error of git |
+| `FAILED <config>` with `builds:` | the [builds file of the repository](/configuration#builds-in-the-repository) cannot be used; nothing of the config is built | the file, the commit and the error |
 
 A build skipped because an earlier run already found nothing to do at this
 commit shows no version (`nothing to do at a1b2c3d`): its module is not
@@ -1564,6 +1684,7 @@ asked. `onebuilder status` always asks.
 | `locked` | `true` when another run was in progress; nothing else is set then |
 | `revision` | the commit of `source.ref` |
 | `source_error` | why the repository could not be fetched; `builds` is empty then |
+| `builds_error` | why the builds file of the repository (`source.builds_file`) could not be used at `revision`; `builds` is empty then |
 | `builds` | one object per build that was looked at |
 
 | Key of a build | |
@@ -1593,7 +1714,8 @@ myapp  main at b2c3d4e
 It fetches and asks the modules like a run, but builds nothing, changes no
 state and notifies nobody. `-o json` gives the document above with the
 statuses `would_build`, `skipped`, `gave_up`, `blocked`. The exit code is
-`1` when a build gave up or is blocked or a repository cannot be fetched.
+`1` when a build gave up or is blocked, a repository cannot be fetched or
+its builds file cannot be used (`myapp  builds file failed: ...`).
 
 ## Logs
 
@@ -1604,7 +1726,8 @@ statuses `would_build`, `skipped`, `gave_up`, `blocked`. The exit code is
 
 Warnings and errors are also printed on stderr, so cron mails them and
 systemd puts them into the journal. A state that lasts (a build that gave
-up or is blocked, a repository that cannot be fetched) is an error on the
+up or is blocked, a repository that cannot be fetched, a builds file that
+cannot be used) is an error on the
 run it starts and an `info` line on the runs after it. `--log-level debug` prints the whole
 log on stderr as well.
 

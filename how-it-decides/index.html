@@ -9,6 +9,9 @@
 is skipped (<code>LOCKED</code>); <code>--wait 10m</code> waits instead.</li>
 <li><strong>Fetch.</strong> <code>source.ref</code> is fetched into onebuilder’s clone. The commit it
 names is the revision of this run.</li>
+<li><strong>Builds.</strong> With <code>source.builds_file</code> the builds are read from that file
+of the fetched commit; see
+<a href="/onebuilder/configuration#builds-in-the-repository">Builds in the repository</a>.</li>
 <li>For every enabled build, in the order of the config:
 <ol>
 <li><strong>Gave up?</strong> If this revision already failed <code>fail_attempts</code> times,
@@ -57,16 +60,24 @@ again.</li>
 <td>build: <code>changed: services/api/main.go and 2 more</code></td>
 </tr>
 <tr>
+<td>was built from an older commit, and the builds file of the repository (<code>source.builds_file</code>) changed since</td>
+<td>build: <code>changed: .onebuilder.yaml</code></td>
+</tr>
+<tr>
 <td>was built from an older commit, and nothing watched changed</td>
 <td>skip: <code>no changes in watched paths</code></td>
 </tr>
 </tbody>
 </table></div>
+<p>A build without <code>watch</code> watches everything: it runs on every new commit
+that changes a path its <code>ignore</code> does not cover.</p>
 <p>A file that was moved counts as removed in one place and added in another,
 so moving a file out of a watched directory is a change.</p>
 <p><code>onebuilder --dry-run</code> shows the decisions without building. <code>onebuilder status</code> does the same and always asks the modules.</p>
 <p><code>--build &lt;name&gt;</code> runs a build without these checks: whatever changed,
-whatever failed before.</p>
+whatever failed before. <code>--rebuild</code> does that for every enabled build of the
+configs of the run; a build with <code>enabled: false</code> runs only when <code>--build</code>
+names it. The two flags cannot be combined.</p>
 <h2 id="versions"><a class="blume-heading-anchor" href="#versions">Versions</a></h2>
 <p>A version is a positive number. The next version is the version of the last
 artifact plus one; <code>1</code> when there is no artifact or its version is not a
@@ -110,8 +121,8 @@ all of it can be deleted:</p>
 <td>a broken commit is tried <code>fail_attempts</code> more times</td>
 </tr>
 <tr>
-<td><code>blocked/&lt;build&gt;.json</code>, <code>failed/_source.json</code></td>
-<td>since when something is unreachable</td>
+<td><code>blocked/&lt;build&gt;.json</code>, <code>failed/_source.json</code>, <code>failed/_builds.json</code></td>
+<td>since when something is unreachable or the builds file is broken</td>
 <td>one more notification about it</td>
 </tr>
 </tbody>
@@ -126,8 +137,8 @@ commit again, because a push can fail for a passing reason. After that the
 build gives up on the commit:</p>
 <pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e; overflow-x: auto;" tabindex="0" data-language="console"><code><span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$ onebuilder</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">GAVE UP  myapp/api    test failed 3 times at 9f8e7d6</span></span></code></pre>
-<p>It runs again when there is a new commit, with <code>onebuilder --retry</code>, or
-with <code>--build</code>. You are notified about the first failure of a commit and
+<p>It runs again when there is a new commit, with <code>onebuilder --retry</code>, with
+<code>--build</code> or with <code>--rebuild</code>. You are notified about the first failure of a commit and
 when the build gives up, not about the attempts in between; a success
 clears the count.</p>
 <h2 id="blocked-builds"><a class="blume-heading-anchor" href="#blocked-builds">Blocked builds</a></h2>
@@ -138,7 +149,10 @@ again. You get one notification when it starts and one when it is over.</p>
 <pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e; overflow-x: auto;" tabindex="0" data-language="console"><code><span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$ onebuilder</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">BLOCKED  myapp/api    current: reading registry.example.com/myapp/api:latest failed: ... connection refused</span></span></code></pre>
 <p>The same goes for a repository that cannot be fetched: <code>SOURCE FAILED</code> once,
-<code>SOURCE RECOVERED</code> once, and no build of that config runs in between.</p>
+<code>SOURCE RECOVERED</code> once, and no build of that config runs in between. And
+for a <a href="/onebuilder/configuration#builds-in-the-repository">builds file in the repository</a>
+that cannot be used: <code>BUILDS FILE FAILED</code> once, however many commits keep it
+broken, <code>BUILDS FILE RECOVERED</code> once.</p>
 <h2 id="the-lock"><a class="blume-heading-anchor" href="#the-lock">The lock</a></h2>
 <p>Only one run works on a config at a time: its builds share one clone. A run
 that finds the config locked skips it and reports <code>LOCKED</code>; its exit code is

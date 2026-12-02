@@ -10,7 +10,10 @@ For every config, in the order of the file names:
    is skipped (`LOCKED`); `--wait 10m` waits instead.
 2. **Fetch.** `source.ref` is fetched into onebuilder's clone. The commit it
    names is the revision of this run.
-3. For every enabled build, in the order of the config:
+3. **Builds.** With `source.builds_file` the builds are read from that file
+   of the fetched commit; see
+   [Builds in the repository](/configuration#builds-in-the-repository).
+4. For every enabled build, in the order of the config:
    1. **Gave up?** If this revision already failed `fail_attempts` times,
       the build is skipped (`GAVE UP`).
    2. **Nothing to do?** If an earlier run found nothing to do at this
@@ -35,7 +38,11 @@ A build that fails does not stop the others.
 | was built from this very commit | skip: `already built from a1b2c3d` |
 | was built from a commit that is not in the repository any more (history was rewritten) | build |
 | was built from an older commit, and a path covered by `watch` and not by `ignore` changed since | build: `changed: services/api/main.go and 2 more` |
+| was built from an older commit, and the builds file of the repository (`source.builds_file`) changed since | build: `changed: .onebuilder.yaml` |
 | was built from an older commit, and nothing watched changed | skip: `no changes in watched paths` |
+
+A build without `watch` watches everything: it runs on every new commit
+that changes a path its `ignore` does not cover.
 
 A file that was moved counts as removed in one place and added in another,
 so moving a file out of a watched directory is a change.
@@ -44,7 +51,9 @@ so moving a file out of a watched directory is a change.
 status` does the same and always asks the modules.
 
 `--build <name>` runs a build without these checks: whatever changed,
-whatever failed before.
+whatever failed before. `--rebuild` does that for every enabled build of the
+configs of the run; a build with `enabled: false` runs only when `--build`
+names it. The two flags cannot be combined.
 
 ## Versions
 
@@ -70,7 +79,7 @@ all of it can be deleted:
 | `src/` (or `source.dir`) | the clone | cloned again |
 | `cache/<build>` | the revision at which the build had nothing to do | the module is asked once more |
 | `failed/<build>.json` | the revision that failed, how often, at which stage | a broken commit is tried `fail_attempts` more times |
-| `blocked/<build>.json`, `failed/_source.json` | since when something is unreachable | one more notification about it |
+| `blocked/<build>.json`, `failed/_source.json`, `failed/_builds.json` | since when something is unreachable or the builds file is broken | one more notification about it |
 
 What was built and which version comes next is not there: after `rm -rf
 /var/lib/onebuilder/myapp` the next run clones, asks the registry and goes
@@ -89,8 +98,8 @@ $ onebuilder
 GAVE UP  myapp/api    test failed 3 times at 9f8e7d6
 ```
 
-It runs again when there is a new commit, with `onebuilder --retry`, or
-with `--build`. You are notified about the first failure of a commit and
+It runs again when there is a new commit, with `onebuilder --retry`, with
+`--build` or with `--rebuild`. You are notified about the first failure of a commit and
 when the build gives up, not about the attempts in between; a success
 clears the count.
 
@@ -107,7 +116,10 @@ BLOCKED  myapp/api    current: reading registry.example.com/myapp/api:latest fai
 ```
 
 The same goes for a repository that cannot be fetched: `SOURCE FAILED` once,
-`SOURCE RECOVERED` once, and no build of that config runs in between.
+`SOURCE RECOVERED` once, and no build of that config runs in between. And
+for a [builds file in the repository](/configuration#builds-in-the-repository)
+that cannot be used: `BUILDS FILE FAILED` once, however many commits keep it
+broken, `BUILDS FILE RECOVERED` once.
 
 ## The lock
 

@@ -140,9 +140,11 @@ repositories you trust.</p>
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">      image</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">registry.example.com/myapp/api</span></span>
 <span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  - </span><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">name</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">worker</span></span>
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">    module</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">docker</span></span>
-<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">    dir</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">services/worker</span></span>
+<span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">    dir</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">services/worker</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">                   # no "watch": build on every new commit</span></span>
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">    params</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">:</span></span>
 <span class="line"><span style="--shiki-light:#22863A;--shiki-dark:#85E89D">      image</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">registry.example.com/myapp/worker</span></span></code></pre>
+<p>The builds can also live in the repository itself, next to the code they
+build: see <a href="/onebuilder/configuration#builds-in-the-repository">Builds in the repository</a>.</p>
 <p>Check it. Nothing is fetched or built:</p>
 <pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e; overflow-x: auto;" tabindex="0" data-language="console"><code><span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$ onebuilder validate</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">myapp.yaml: ok, 2 builds</span></span></code></pre>
@@ -161,7 +163,8 @@ asked, nothing is built:</p>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">2 builds: 2 built, 0 skipped, 0 failed</span></span></code></pre>
 <p>The registry now has <code>myapp/api:1</code> and <code>myapp/api:latest</code>, both the same
 image, labelled with its version and commit. Run it again and nothing
-happens until a commit touches a watched path:</p>
+happens until there is a new commit: one that touches a watched path for
+<code>api</code>, any commit for <code>worker</code>:</p>
 <pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e; overflow-x: auto;" tabindex="0" data-language="console"><code><span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$ onebuilder</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">SKIP  myapp/api       nothing to do at 7fdcfe4</span></span>
 <span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">SKIP  myapp/worker    nothing to do at 7fdcfe4</span></span>
@@ -196,6 +199,7 @@ second run finds the config locked, prints <code>LOCKED</code> and exits with <c
 <h2 id="day-to-day"><a class="blume-heading-anchor" href="#day-to-day">Day to day</a></h2>
 <pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e; overflow-x: auto;" tabindex="0" data-language="sh" data-icon="gnubash"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">onebuilder</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> status</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">                       # what is published, what is waiting</span></span>
 <span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">onebuilder</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --build</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> myapp/api</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">            # build one build now, whatever changed</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">onebuilder</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --rebuild</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">                    # build every enabled build now</span></span>
 <span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">onebuilder</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --retry</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">                      # try again what gave up</span></span>
 <span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">onebuilder</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> paths</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">                        # where everything is</span></span>
 <span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">tail</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> /var/log/onebuilder/myapp/onebuilder.log</span></span>

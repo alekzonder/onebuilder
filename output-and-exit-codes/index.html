@@ -17,11 +17,11 @@
 </tr>
 <tr>
 <td><code>1</code></td>
-<td>at least one build failed, gave up or is blocked, or a repository cannot be fetched</td>
+<td>at least one build failed, gave up or is blocked, a repository cannot be fetched, or the builds file of a repository cannot be used</td>
 </tr>
 <tr>
 <td><code>2</code></td>
-<td>onebuilder could not do its job: bad arguments, a config that cannot be loaded, a missing or incompatible module, params a module does not accept, an interrupted run. The reason is on stderr</td>
+<td>onebuilder could not do its job: bad arguments, a config that cannot be loaded, a missing or incompatible module, params a module does not accept, an interrupted run. The reason is on stderr. With <code>source.builds_file</code> a module or params problem of an enabled build is a problem of the builds file: code <code>1</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -90,6 +90,11 @@ exit code is <code>2</code>.</p>
 <td>the repository cannot be fetched</td>
 <td>the error of git</td>
 </tr>
+<tr>
+<td><code>FAILED &lt;config&gt;</code> with <code>builds:</code></td>
+<td>the <a href="/onebuilder/configuration#builds-in-the-repository">builds file of the repository</a> cannot be used; nothing of the config is built</td>
+<td>the file, the commit and the error</td>
+</tr>
 </tbody>
 </table></div>
 <p>A build skipped because an earlier run already found nothing to do at this
@@ -142,6 +147,10 @@ asked. <code>onebuilder status</code> always asks.</p>
 <tr>
 <td><code>source_error</code></td>
 <td>why the repository could not be fetched; <code>builds</code> is empty then</td>
+</tr>
+<tr>
+<td><code>builds_error</code></td>
+<td>why the builds file of the repository (<code>source.builds_file</code>) could not be used at <code>revision</code>; <code>builds</code> is empty then</td>
 </tr>
 <tr>
 <td><code>builds</code></td>
@@ -209,7 +218,8 @@ asked. <code>onebuilder status</code> always asks.</p>
 <p>It fetches and asks the modules like a run, but builds nothing, changes no
 state and notifies nobody. <code>-o json</code> gives the document above with the
 statuses <code>would_build</code>, <code>skipped</code>, <code>gave_up</code>, <code>blocked</code>. The exit code is
-<code>1</code> when a build gave up or is blocked or a repository cannot be fetched.</p>
+<code>1</code> when a build gave up or is blocked, a repository cannot be fetched or
+its builds file cannot be used (<code>myapp  builds file failed: ...</code>).</p>
 <h2 id="logs"><a class="blume-heading-anchor" href="#logs">Logs</a></h2>
 <div class="blume-table-scroll" tabindex="0"><table>
 <thead>
@@ -231,7 +241,8 @@ statuses <code>would_build</code>, <code>skipped</code>, <code>gave_up</code>, <
 </table></div>
 <p>Warnings and errors are also printed on stderr, so cron mails them and
 systemd puts them into the journal. A state that lasts (a build that gave
-up or is blocked, a repository that cannot be fetched) is an error on the
+up or is blocked, a repository that cannot be fetched, a builds file that
+cannot be used) is an error on the
 run it starts and an <code>info</code> line on the runs after it. <code>--log-level debug</code> prints the whole
 log on stderr as well.</p>
 <p><code>onebuilder logrotate</code> rotates <code>onebuilder.log</code> by <code>log.rotate</code> and removes
