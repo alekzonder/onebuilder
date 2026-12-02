@@ -1,0 +1,33 @@
+{
+  "entries": [
+    {
+      "displayName": "onebuilder docs API",
+      "identifier": "urn:air:alekzonder.github.io:api:docs",
+      "representativeQueries": [
+        "fetch a onebuilder docs page as JSON",
+        "list the pages in the onebuilder docs",
+        "get the onebuilder docs navigation tree"
+      ],
+      "type": "application/vnd.oai.openapi+json",
+      "url": "https://alekzonder.github.io/onebuilder/openapi.json",
+      "description": "REST API over the onebuilder documentation: the page index, each page as JSON or Markdown, and the navigation tree, described by this OpenAPI document."
+    },
+    {
+      "displayName": "onebuilder llms.txt",
+      "identifier": "urn:air:alekzonder.github.io:docs:llms-txt",
+      "representativeQueries": [
+        "what is onebuilder",
+        "overview of the onebuilder documentation"
+      ],
+      "type": "text/plain",
+      "url": "https://alekzonder.github.io/onebuilder/llms.txt",
+      "description": "llms.txt index of the onebuilder documentation: every page with a one-line summary, plus the agent-facing resources on this site."
+    }
+  ],
+  "host": {
+    "displayName": "onebuilder",
+    "documentationUrl": "https://alekzonder.github.io/onebuilder",
+    "identifier": "did:web:alekzonder.github.io"
+  },
+  "specVersion": "1.0"
+}

@@ -1,0 +1,1612 @@
+# onebuilder
+
+> Builds artifacts from a git repository when what they are made of changed: YAML builds, cron, versions kept in the artifact, notifications through onenotify.
+
+# onebuilder
+Source: https://alekzonder.github.io/onebuilder
+
+Builds artifacts from a git repository when what they are made of changed.
+You describe the builds of a repository in YAML, cron (or a systemd timer)
+runs `onebuilder`, and onebuilder fetches the repository, builds what
+changed, publishes it under the next version and tells
+[onenotify](https://github.com/alekzonder/onenotify) how it went. Nothing
+keeps running in between.
+
+```console
+$ onebuilder
+BUILT    myapp/api     13  a1b2c3d  (docker, 2m 41s)
+SKIP     myapp/worker  7   no changes in watched paths
+FAILED   myapp/web         test: exit code 1  (attempt 1 of 3)
+         ok   pkg/a
+         FAIL: TestLogin (0.02s)
+
+3 builds: 1 built, 1 skipped, 1 failed
+$ echo $?
+1
+```
+
+What arrived through onenotify:
+
+```
+🟢 [build-01] BUILT myapp/api 13
+
+artifact: registry.example.com/myapp/api:13
+module: docker
+revision: a1b2c3d fix login redirect
+previous: 12 (9f8e7d6)
+took: 2m 41s
+```
+
+## How it works
+
+- **A build runs when its paths changed.** Every build lists the paths it is
+  made of (`watch`, minus `ignore`). onebuilder compares the commit the last
+  artifact was built from with the commit of the branch; a build runs only
+  when the difference touches its paths. Several builds can come from one
+  repository.
+- **The artifact is the state.** The version and the commit are stored in
+  the artifact itself (labels of a docker image). The next version is the
+  last one plus one. onebuilder's own directory holds a clone, a lock and a
+  small memory of failures, and can be deleted at any time.
+- **Tests first.** A build can name a `test` command; when it fails nothing
+  is built.
+- **A broken commit does not nag.** A commit whose build failed is tried
+  `fail_attempts` times, then left alone until there is a new commit. You
+  hear about the first failure and about giving up, not about every run.
+- **Modules build, onebuilder decides.** A kind of artifact is a module, a
+  separate executable `onebuilder-<name>`: `docker` for images, `command`
+  for everything else (an archive, a package, an upload). A module reports
+  what is published and builds the version it is told to build; whether to
+  build is decided by onebuilder.
+- **One run at a time.** A config is locked while a run works on it; a
+  second run skips it.
+
+## Quick start
+
+```sh
+# 1. install the latest onebuilder and the bundled modules
+curl -fsSL https://raw.githubusercontent.com/alekzonder/onebuilder/main/install.sh | sh
+
+# 2. write a config: one file per repository
+mkdir -p /etc/onebuilder && cat > /etc/onebuilder/myapp.yaml <<'YAML'
+name: myapp
+source:
+  url: git@github.com:me/myapp.git
+  ref: main
+builds:
+  - name: api
+    module: docker
+    dir: services/api
+    watch: [services/api/, libs/common/]
+    test: make test
+    params:
+      image: registry.example.com/myapp/api
+YAML
+
+# 3. check it, see what a run would do, then run
+onebuilder validate
+onebuilder --dry-run
+onebuilder
+
+# 4. schedule it
+cp examples/systemd/onebuilder*.service examples/systemd/onebuilder*.timer /etc/systemd/system/
+systemctl enable --now onebuilder.timer onebuilder-logrotate.timer
+```
+
+The host needs `git`; for the docker module `docker` with access to the
+daemon and a login to the registry (`docker login`); for notifications
+`onenotify`.
+
+[Getting started](/getting-started) walks through installation, the first
+config and scheduling with cron or systemd.
+
+## Documentation
+
+| | |
+|---|---|
+| [Getting started](/getting-started) | install, first config, cron and systemd |
+| [Configuration](/configuration) | every config key, defaults, `${VAR}` |
+| [How it decides](/how-it-decides) | when a build runs, versions, state, failures, blocked builds |
+| [Notifications](/notifications) | what is sent through onenotify and when |
+| [Output and exit codes](/output-and-exit-codes) | text and JSON output, exit codes, logs |
+| Modules | [docker](/modules/docker), [command](/modules/command) |
+| [Module protocol](/module-protocol) | write your own module, in any language |
+| [Development](/development) | build, test, release |
+
+`onebuilder --help` and `onebuilder <command> --help` describe every command
+and flag. The source is on [GitHub](https://github.com/alekzonder/onebuilder).
+
+---
+
+# Configuration
+Source: https://alekzonder.github.io/onebuilder/configuration
+
+A config is one YAML file for one repository. Unknown keys are errors, so a
+typo never goes unnoticed. Check configs without fetching or building
+anything: `onebuilder validate`.
+
+## Which configs are used
+
+| | |
+|---|---|
+| `--config <file>` | that file |
+| `--config <dir>` | every `*.yaml` in that directory, in name order |
+| without `--config` | `/etc/onebuilder` for root, `$HOME/.config/onebuilder` for other users |
+
+Every config has its own `name`, lock, clone, state and log. Configs are run
+one after another. A config that cannot be loaded is reported, the others
+still run, and the exit code is `2`.
+
+## Full reference
+
+```yaml
+name: myapp                 # REQUIRED, unique on the host. [a-z0-9][a-z0-9_.-]*
+
+log:
+  level: info               # debug | info | warn | error; --log-level overrides
+  dir: /var/log/onebuilder  # <dir>/<name>/onebuilder.log and <dir>/<name>/builds/
+  format: text              # text | json
+  rotate:                   # rules for "onebuilder logrotate"
+    max_size: 10MB          # rotate when the log is larger
+    keep: 5                 # rotated files to keep
+    max_age: 30d            # remove rotated files and build logs older than this
+    compress: true          # gzip rotated files
+
+paths:
+  modules: /usr/lib/onebuilder/modules   # where onebuilder-<name> executables live
+  state: /var/lib/onebuilder             # <state>/<name>/: lock, clone, cache, failure memory
+
+source:
+  url: git@github.com:me/myapp.git   # REQUIRED. anything "git clone" takes
+  ref: main                          # a branch or a tag
+  dir: ""                            # where the clone lives; default <state>/<name>/src
+  ssh_key: ""                        # a private key for git over ssh
+  timeout: 5m                        # for one git command
+
+notify:
+  enabled: true
+  command: onenotify        # a name in PATH or a path
+  config: ""                # passed to onenotify as -c
+  on: [success, failure]    # what to tell about
+  channels: []              # onenotify channels; empty: every enabled one
+  tags: [build]             # onenotify tags of every message
+
+defaults:                   # for builds that do not set the key themselves
+  timeout: 30m              # one "build" call of a module
+  test_timeout: 30m
+  fail_attempts: 3
+  version:
+    strategy: increment     # the only strategy: the last version plus one
+
+builds:
+  - name: api               # REQUIRED, unique in the config. [a-z0-9][a-z0-9_.-]*
+    module: docker          # REQUIRED. module name: [a-z0-9][a-z0-9_-]*
+    enabled: true           # false: the build does not run, except with --build
+    dir: services/api       # working directory of tests and build; default "."
+    watch: [services/api/, libs/common/]
+    ignore: ["**/*.md"]
+    test: make test         # run by sh -c in dir; unset: no tests
+    env:                    # added to the environment of the tests and of the module
+      GOFLAGS: -mod=vendor
+    timeout: 20m
+    test_timeout: 10m
+    fail_attempts: 3
+    keep_test_files: false
+    notify_output: true
+    params:                 # input of the module, see the module's page
+      image: registry.example.com/myapp/api
+```
+
+Only `name`, `source.url` and, for a build, `name` and `module` are
+required; the values above are the defaults for root. Sizes accept `B`,
+`KB`, `MB`, `GB`, `TB` (1024-based); durations accept `ms`, `s`, `m`, `h`,
+`d`, `w` and combinations such as `1h30m`. Timeouts must be positive,
+`fail_attempts` at least `1`.
+
+## Default paths
+
+| | root | other users |
+|---|---|---|
+| configs | `/etc/onebuilder` | `$HOME/.config/onebuilder` |
+| `log.dir` | `/var/log/onebuilder` | `$HOME/.local/state/onebuilder/log` |
+| `paths.modules` | `/usr/lib/onebuilder/modules` | `$HOME/.local/lib/onebuilder/modules` |
+| `paths.state` | `/var/lib/onebuilder` | `$HOME/.local/state/onebuilder` |
+
+Relative paths in the config (`log.dir`, `paths.*`, `source.dir`,
+`source.ssh_key`, `notify.config`) are resolved against the directory of
+the config file. `onebuilder paths` prints where everything is:
+
+```console
+$ onebuilder paths
+name     myapp
+config   /etc/onebuilder/myapp.yaml
+state    /var/lib/onebuilder/myapp
+clone    /var/lib/onebuilder/myapp/src
+log      /var/log/onebuilder/myapp/onebuilder.log
+builds   /var/log/onebuilder/myapp/builds
+modules  /usr/lib/onebuilder/modules
+```
+
+## `source`
+
+onebuilder keeps its own clone of the repository in `source.dir` and is the
+only one working in it: before every build the tree is put to exactly the
+commit being built, and everything else in it (local changes, untracked and
+ignored files) is removed. Never point `source.dir` at a working copy of
+your own. onebuilder marks the clone it makes and refuses any other
+directory that is not empty, a git repository included.
+
+With `ssh_key`, git is run with `GIT_SSH_COMMAND="ssh -o IdentitiesOnly=yes
+-o StrictHostKeyChecking=accept-new -i <key>"`: the key of a host seen for
+the first time is accepted and remembered, a changed one is refused.
+`timeout` bounds every git command, the first clone too; raise it for a
+large repository.
+
+`ref` is fetched on every run; the commit it names is what a run looks at.
+
+## A build
+
+**`dir`** is where the `test` command and the module work, relative to the
+root of the repository. It must stay inside the repository.
+
+**`watch`** and **`ignore`** are paths relative to the root of the
+repository. A build runs when a path that changed since the last artifact
+is covered by `watch` and not by `ignore`:
+
+| Pattern | Covers |
+|---|---|
+| `services/api/` | everything below that directory |
+| `libs` or `go.mod` (no special characters) | that path and everything below it |
+| `*.go` | `main.go` in the root; `*` does not cross a `/` |
+| `**/*.md` | every `.md` file at any depth |
+| `services/*/Dockerfile` | the Dockerfile of every service |
+| `**` | everything |
+
+Without `watch` a build watches its `dir`; with `dir: .` that is the whole
+repository. Shared code a build depends on must be listed:
+`watch: [services/api/, libs/common/]`. A change of the onebuilder config
+itself starts nothing; use `--build`.
+
+**`test`** is run by `sh -c` in `dir` after the checkout. A non-zero exit
+code or `test_timeout` fails the build before anything is built. Its
+environment is onebuilder's own, the build's `env` and:
+
+| Variable | |
+|---|---|
+| `ONEBUILDER_CONFIG`, `ONEBUILDER_BUILD` | the names of the config and of the build |
+| `ONEBUILDER_VERSION` | the version about to be built |
+| `ONEBUILDER_REVISION` | the full id of the commit |
+| `ONEBUILDER_SOURCE` | the root of the clone |
+
+After the tests the tree is cleaned again, so that nothing they left
+(`node_modules`, coverage files, generated code) gets into the artifact.
+With **`keep_test_files: true`** the tree is left as the tests left it; use
+it when `test` also prepares files for the build.
+
+**`env`** is added to the environment of the tests and of the module
+process, so also of `docker build` and of the commands of the `command`
+module.
+
+**`fail_attempts`**, **`notify_output`**: see
+[How it decides](/how-it-decides#failures) and
+[Notifications](/notifications#output-of-a-failed-stage).
+
+## Environment variables
+
+`${VAR}` in `source.url`, in the values of a build's `env` and in every
+string of `params` is replaced by the environment variable. A variable that
+is not set is a config error that names the variable. `$${VAR}` gives a
+literal `${VAR}`; any other `$` is left alone, so a shell command in a param
+can use `$VERSION` as it is.
+
+```yaml
+source:
+  url: "https://x-access-token:${GIT_TOKEN}@github.com/me/myapp.git"
+builds:
+  - name: api
+    module: docker
+    params:
+      image: "${REGISTRY}/myapp/api"
+      build_args:
+        NPM_TOKEN: "${NPM_TOKEN}"
+```
+
+A config can hold or point to secrets: keep it readable by its owner only
+(`chmod 600`). onebuilder never prints `source.url`, `env` or `params`; the
+docker module shows the values of `build_args` as `***` in the build log.
+What your own commands and Dockerfiles print is theirs: see `notify_output`.
+A token in `source.url` is still passed to git on its command line and kept
+in the clone's `.git/config`; an `ssh_key` avoids both.
+
+---
+
+# Development
+Source: https://alekzonder.github.io/onebuilder/development
+
+Rules for contributors (commit messages, merges, limits) are in
+[AGENTS.md](https://github.com/alekzonder/onebuilder/blob/main/AGENTS.md).
+This page is about how to build, test and release.
+
+## Requirements
+
+- Go (the version in `go.mod` or newer), `make`, and `git` for the tests
+- network access the first time `make lint` runs: it installs a pinned
+  `golangci-lint` into `./bin`
+- for the documentation site only: Node.js 22 and npm
+
+## Make targets
+
+| Target | What it does |
+|---|---|
+| `make build` | builds `dist/onebuilder` and `dist/modules/onebuilder-{docker,command}` |
+| `make test` | `go test -race ./...` |
+| `make fmt` | formats the code with `gofmt` |
+| `make lint` | `golangci-lint`, including cyclomatic complexity (at most 25) |
+| `make check` | `fmt-check` + `go vet` + `lint` + `test`; **must pass before a change is done** |
+| `make release-assets` | cross-builds release assets and `checksums.txt` into `dist/release/` |
+| `make docs-build` | checks documentation links and builds the site into `docs/dist/` |
+| `make docs` | builds the site and publishes it to branch `docs` |
+| `make clean` | removes `dist/` |
+
+Builds are static (`CGO_ENABLED=0`). The version is injected with
+`make build VERSION=1.2.3`; without it the version is `dev`. Every directory
+`cmd/onebuilder-<name>` is built as a module.
+
+## Layout
+
+| Path | What lives there |
+|---|---|
+| `cmd/onebuilder` | the entrypoint of the core |
+| `cmd/onebuilder-<name>` | the bundled modules (`docker`, `command`) |
+| `pkg/module` | the SDK and the protocol types for module authors |
+| `internal/config` | config discovery, loading, defaults, validation, `${VAR}` |
+| `internal/source` | the clone: fetch, checkout, diff |
+| `internal/plan` | whether to build, `watch`/`ignore`, the next version |
+| `internal/state` | the lock, the cache, the failure memory |
+| `internal/modules` | finding modules and running them |
+| `internal/runner` | one run: the stages of every build of a config |
+| `internal/notify` | the texts of notifications, calling onenotify |
+| `internal/output` | the report of a run, the exit code |
+| `internal/rotate` | `onebuilder logrotate` |
+| `internal/cli` | the commands |
+| `internal/testmods` | module executables for tests, including a fake one |
+| `docs/` | user documentation, built into the site by Blume |
+| `install.sh` | the installer |
+| `scripts/` | documentation link check and publishing |
+| `.github/workflows/` | `check` for every push and pull request, `release` for every tag |
+
+## How things are tested
+
+- **git** on local repositories created in `t.TempDir()`.
+- **modules** with `internal/testmods/fakemod`, a real module executable
+  whose world is a directory: what is "published", how the next build
+  ends, whether a version is taken.
+- **docker** with `cmd/onebuilder-docker/testdata/fakedocker.sh`, a `docker`
+  put first in `PATH` that keeps a local store and a registry as files.
+- **onenotify** with a script first in `PATH` that records how it was
+  called.
+- The docs: `internal/config/docs_test.go` fails when a config key is
+  missing from `docs/configuration.md` or `examples/myapp.yaml`;
+  `internal/cli/examples_test.go` loads every example config and checks
+  its params against the real modules.
+
+No test touches the network or writes outside `t.TempDir()`.
+
+## Rules the design rests on
+
+- A module never decides whether to build, keeps no state and sends no
+  notifications.
+- The version and the built commit live only in the artifact. Nothing in
+  the state directory is needed to compute the next version.
+- A version that is taken is never reused or overwritten.
+- State files are written atomically.
+- A broken commit does not notify on every run.
+- A breaking change of the JSON exchanged with modules needs a new
+  `pkg/module.ProtocolVersion`.
+
+## Continuous integration
+
+`.github/workflows/check.yml` runs on every push to `main` and on every pull
+request: `make check` and `make build` in one job, `make docs-build` in
+another.
+
+## Releasing
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a
+tag `vX.Y.Z` is pushed:
+
+```sh
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+The workflow runs `make check`, then `make release-assets VERSION=1.2.0` and
+publishes a GitHub release with:
+
+```
+onebuilder_<os>_<arch>
+onebuilder-docker_<os>_<arch>
+onebuilder-command_<os>_<arch>
+checksums.txt
+```
+
+for linux and darwin on amd64 and arm64. These names are what `install.sh`
+looks for; a module is installed under its name without the suffix.
+
+`install.sh` (POSIX sh) is tested by `internal/installsh` against a local
+stand-in for GitHub. Two variables point it at another server:
+
+| Variable | Effect |
+|---|---|
+| `ONEBUILDER_GITHUB_API` | API base URL instead of `https://api.github.com` |
+| `ONEBUILDER_DOWNLOAD_URL` | base URL of release downloads instead of `https://github.com/alekzonder/onebuilder/releases/download` |
+
+A new bundled module is added to `MODULES` in `install.sh`; a test fails
+when the list and `cmd/onebuilder-*` differ.
+
+After the release is published, the workflow's `docs` job runs `make docs`,
+which publishes the documentation of the tagged commit.
+
+## Documentation site
+
+The pages under `docs/` are published at <https://alekzonder.github.io/onebuilder>
+by [Blume](https://useblume.dev). `docs/` is the Blume project and its own
+content root:
+
+| Path | What it is |
+|---|---|
+| `docs/blume.config.ts` | site settings: base `/onebuilder`, excluded folders |
+| `docs/package.json`, `docs/package-lock.json` | the pinned Blume version |
+| `docs/index.md` | the home page |
+| `docs/meta.ts`, `docs/modules/meta.ts` | sidebar order |
+| `docs/public/` | static files served at the site root |
+
+Every `.md` page under `docs/` is published, except `docs/superpowers/`
+(internal designs and plans) and build folders. To keep a new folder off the
+site, add it to `content.exclude` in `docs/blume.config.ts`. A new page is
+also listed in `docs/meta.ts` (a module page in `docs/modules/meta.ts`).
+
+**Links between pages use site routes, never `.md` paths:**
+`[Configuration](/configuration#default-paths)`, `[docker](/modules/docker)`.
+Blume prefixes the base `/onebuilder` itself; it does not rewrite relative
+`.md` links, so they would break on the site. `scripts/docs-check-links.sh`
+fails the build when one appears. Links from outside the site (README, CLI
+messages) use the full URL `https://alekzonder.github.io/onebuilder/<route>`.
+
+**A page's title goes in the front matter, never in a `# ` heading:**
+
+```markdown
+---
+title: Getting started
+---
+
+## Install
+```
+
+Blume renders the title above the page itself, so a `# Getting started`
+line would show it a second time. Sections start at `##`. The same script
+fails the build on a `# ` line outside code blocks.
+
+Preview locally with `cd docs && npm ci && npm run dev`. `make docs-build`
+runs the link check, `blume doctor` and `blume build`.
+
+`make docs` (`scripts/publish-docs.sh`) builds the site and commits
+`docs/dist` to branch `docs`, creating it on first use. GitHub Pages serves
+branch `docs`, path `/`. The release workflow runs it for every tag, so the
+site always shows the latest release.
+
+---
+
+# Getting started
+Source: https://alekzonder.github.io/onebuilder/getting-started
+
+## Install
+
+onebuilder is one static executable plus one executable per module.
+
+### With the install script
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/alekzonder/onebuilder/main/install.sh | sh
+```
+
+The script detects the system and CPU, asks GitHub for the latest release,
+verifies every download against the release's `checksums.txt`, and installs
+onebuilder together with the bundled modules (`docker`, `command`) of the
+same version.
+
+A specific version:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/alekzonder/onebuilder/main/install.sh | sh -s -- --version 0.1.0
+```
+
+Every version gets its own directory, and a symlink in a bin directory points
+at the chosen one:
+
+| | Linux | macOS |
+|---|---|---|
+| versions | `/usr/local/lib/onebuilder/versions/<version>/` | `~/.local/share/onebuilder/versions/<version>/` |
+| symlink | `/usr/local/bin/onebuilder` | `~/.local/bin/onebuilder` |
+| modules | `/usr/lib/onebuilder/modules` | `~/.local/lib/onebuilder/modules` |
+
+On Linux the install is system-wide, and the script calls `sudo` when it is
+not run as root. On macOS everything stays in the home directory; if
+`~/.local/bin` is not in `PATH`, the script says how to add it.
+
+| Option | Description |
+|---|---|
+| `--version <v>` | version to install (`0.1.0` or `v0.1.0`); default: the latest release. Also `ONEBUILDER_VERSION` |
+| `--root <dir>` | where versions are kept |
+| `--bin-dir <dir>` | where the `onebuilder` symlink is created |
+| `--modules-dir <dir>` | where the bundled modules go |
+| `--no-modules` | install onebuilder only |
+
+Set `GITHUB_TOKEN` if GitHub's rate limit gets in the way.
+
+To upgrade, downgrade or switch back, run the script again. A version that is
+already on disk is not downloaded again: the symlink is switched and the
+modules of that version are copied into the modules directory. Old versions
+are kept until you delete their directories under `versions/`.
+
+The modules directories above are the defaults of `paths.modules`: the Linux
+one for root, the macOS one for a regular user. If you run onebuilder on
+Linux as a regular user, set `paths.modules: /usr/lib/onebuilder/modules` in
+the config, or install with `--modules-dir ~/.local/lib/onebuilder/modules`.
+
+### By hand
+
+Download `onebuilder_<os>_<arch>`, `onebuilder-docker_<os>_<arch>` and
+`onebuilder-command_<os>_<arch>` from the
+[releases](https://github.com/alekzonder/onebuilder/releases), verify them
+against `checksums.txt`, and install them without the suffix:
+
+```sh
+sha256sum -c --ignore-missing checksums.txt
+install -D onebuilder_linux_amd64 /usr/local/bin/onebuilder
+install -D onebuilder-docker_linux_amd64 /usr/lib/onebuilder/modules/onebuilder-docker
+install -D onebuilder-command_linux_amd64 /usr/lib/onebuilder/modules/onebuilder-command
+onebuilder version
+onebuilder module list
+```
+
+Or build everything from source: `make build` puts the executable into
+`dist/onebuilder` and the modules into `dist/modules/`.
+
+A user other than root keeps configs in `$HOME/.config/onebuilder`; see
+[Configuration](/configuration#default-paths).
+
+What the host needs:
+
+| For | Program |
+|---|---|
+| every config | `git` |
+| the `docker` module | `docker`, access to the daemon, `docker login` to the registry |
+| notifications | [`onenotify`](https://github.com/alekzonder/onenotify), run by the same user |
+
+onebuilder runs the commands of the config and of the repository (tests,
+Dockerfiles, build commands) with its own privileges. Build only
+repositories you trust.
+
+## The first config
+
+One file per repository, in `/etc/onebuilder`:
+
+```yaml
+# /etc/onebuilder/myapp.yaml
+name: myapp
+source:
+  url: git@github.com:me/myapp.git
+  ref: main
+builds:
+  - name: api
+    module: docker
+    dir: services/api                      # where the Dockerfile is
+    watch: [services/api/, libs/common/]   # build when these change
+    test: make test                        # must pass before the build
+    params:
+      image: registry.example.com/myapp/api
+  - name: worker
+    module: docker
+    dir: services/worker
+    params:
+      image: registry.example.com/myapp/worker
+```
+
+Check it. Nothing is fetched or built:
+
+```console
+$ onebuilder validate
+myapp.yaml: ok, 2 builds
+```
+
+See what a run would do. The repository is fetched and the registry is
+asked, nothing is built:
+
+```console
+$ onebuilder --dry-run
+WOULD BUILD  myapp/api     1  no artifact yet
+WOULD BUILD  myapp/worker  1  no artifact yet
+
+2 builds: 0 built, 0 skipped, 0 failed, 2 would build
+```
+
+Run it:
+
+```console
+$ onebuilder
+BUILT  myapp/api     1  7fdcfe4  (docker, 48s)
+BUILT  myapp/worker  1  7fdcfe4  (docker, 31s)
+
+2 builds: 2 built, 0 skipped, 0 failed
+```
+
+The registry now has `myapp/api:1` and `myapp/api:latest`, both the same
+image, labelled with its version and commit. Run it again and nothing
+happens until a commit touches a watched path:
+
+```console
+$ onebuilder
+SKIP  myapp/api       nothing to do at 7fdcfe4
+SKIP  myapp/worker    nothing to do at 7fdcfe4
+
+2 builds: 0 built, 2 skipped, 0 failed
+```
+
+## A private repository
+
+`source.url` is anything `git clone` takes. For ssh, name a key readable by
+the user that runs onebuilder:
+
+```yaml
+source:
+  url: git@github.com:me/myapp.git
+  ssh_key: /etc/onebuilder/keys/myapp
+```
+
+For https with a token, keep the token out of the file:
+
+```yaml
+source:
+  url: "https://x-access-token:${GIT_TOKEN}@github.com/me/myapp.git"
+```
+
+`${GIT_TOKEN}` comes from the environment of onebuilder, see
+[Configuration](/configuration#environment-variables).
+
+## Schedule it
+
+### systemd
+
+`examples/systemd/` has a oneshot service with a timer that starts a run
+five minutes after the last one finished, and a daily `logrotate`:
+
+```sh
+cp examples/systemd/onebuilder*.service examples/systemd/onebuilder*.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now onebuilder.timer onebuilder-logrotate.timer
+systemctl list-timers 'onebuilder*'
+journalctl -u onebuilder.service
+```
+
+Secrets go into `/etc/onebuilder/env` (`chmod 600`), which the service
+reads as its environment.
+
+### cron
+
+```sh
+cp examples/cron/onebuilder /etc/cron.d/onebuilder
+```
+
+A run that is still building when the next one starts is not a problem: the
+second run finds the config locked, prints `LOCKED` and exits with `0`.
+
+## Day to day
+
+```sh
+onebuilder status                       # what is published, what is waiting
+onebuilder --build myapp/api            # build one build now, whatever changed
+onebuilder --retry                      # try again what gave up
+onebuilder paths                        # where everything is
+tail /var/log/onebuilder/myapp/onebuilder.log
+ls /var/log/onebuilder/myapp/builds/    # the full output of every build attempt
+```
+
+---
+
+# How it decides
+Source: https://alekzonder.github.io/onebuilder/how-it-decides
+
+## One run
+
+For every config, in the order of the file names:
+
+1. **Lock.** The config's lock is taken. If another run holds it, the config
+   is skipped (`LOCKED`); `--wait 10m` waits instead.
+2. **Fetch.** `source.ref` is fetched into onebuilder's clone. The commit it
+   names is the revision of this run.
+3. For every enabled build, in the order of the config:
+   1. **Gave up?** If this revision already failed `fail_attempts` times,
+      the build is skipped (`GAVE UP`).
+   2. **Nothing to do?** If an earlier run found nothing to do at this
+      revision, the build is skipped without asking its module.
+   3. **Current artifact.** The module is asked for the last published
+      artifact: its version and the commit it was built from.
+   4. **Decision.** See below.
+   5. **Checkout** of exactly the revision, into a clean tree.
+   6. **Test**, if the build has a `test` command. Then the tree is cleaned
+      again.
+   7. **Build.** The module builds and publishes the next version.
+   8. **Notification** of the outcome.
+
+A build that fails does not stop the others.
+
+## When a build runs
+
+| The last artifact | |
+|---|---|
+| does not exist | build: `no artifact yet` |
+| has no commit recorded | build: `the artifact has no revision` |
+| was built from this very commit | skip: `already built from a1b2c3d` |
+| was built from a commit that is not in the repository any more (history was rewritten) | build |
+| was built from an older commit, and a path covered by `watch` and not by `ignore` changed since | build: `changed: services/api/main.go and 2 more` |
+| was built from an older commit, and nothing watched changed | skip: `no changes in watched paths` |
+
+A file that was moved counts as removed in one place and added in another,
+so moving a file out of a watched directory is a change.
+
+`onebuilder --dry-run` shows the decisions without building. `onebuilder
+status` does the same and always asks the modules.
+
+`--build <name>` runs a build without these checks: whatever changed,
+whatever failed before.
+
+## Versions
+
+A version is a positive number. The next version is the version of the last
+artifact plus one; `1` when there is no artifact or its version is not a
+number. onebuilder stores the version nowhere: the module reads it from the
+artifact (the docker module from a label of the image the `latest` tag
+names).
+
+A version that already exists is never overwritten. When the module finds
+the number taken (a build that failed after publishing its tag but before
+moving `latest`, or a tag pushed by hand), onebuilder moves on to the next
+free number.
+
+## State
+
+Everything onebuilder keeps for a config is in `<paths.state>/<name>/`, and
+all of it can be deleted:
+
+| What | For | If it is deleted |
+|---|---|---|
+| `lock` | one run at a time | created again |
+| `src/` (or `source.dir`) | the clone | cloned again |
+| `cache/<build>` | the revision at which the build had nothing to do | the module is asked once more |
+| `failed/<build>.json` | the revision that failed, how often, at which stage | a broken commit is tried `fail_attempts` more times |
+| `blocked/<build>.json`, `failed/_source.json` | since when something is unreachable | one more notification about it |
+
+What was built and which version comes next is not there: after `rm -rf
+/var/lib/onebuilder/myapp` the next run clones, asks the registry and goes
+on where it was.
+
+## Failures
+
+A failed stage (`diff`, `checkout`, `test`, `build`) is counted against the
+commit; `diff` is the comparison of the two commits in the clone.
+While the count is below `fail_attempts` (3 by default) every run tries the
+commit again, because a push can fail for a passing reason. After that the
+build gives up on the commit:
+
+```console
+$ onebuilder
+GAVE UP  myapp/api    test failed 3 times at 9f8e7d6
+```
+
+It runs again when there is a new commit, with `onebuilder --retry`, or
+with `--build`. You are notified about the first failure of a commit and
+when the build gives up, not about the attempts in between; a success
+clears the count.
+
+## Blocked builds
+
+When a module cannot find out what is published (the registry is down, the
+login expired), that says nothing about the commit. The build is `BLOCKED`:
+it is not counted as a failure, it never gives up, and every run tries
+again. You get one notification when it starts and one when it is over.
+
+```console
+$ onebuilder
+BLOCKED  myapp/api    current: reading registry.example.com/myapp/api:latest failed: ... connection refused
+```
+
+The same goes for a repository that cannot be fetched: `SOURCE FAILED` once,
+`SOURCE RECOVERED` once, and no build of that config runs in between.
+
+## The lock
+
+Only one run works on a config at a time: its builds share one clone. A run
+that finds the config locked skips it and reports `LOCKED`; its exit code is
+still `0`, so a timer that fires during a long build causes no alarm.
+`--wait <duration>` waits for the lock instead, which is what you want when
+you start a build by hand while the timer's run is in progress.
+`onebuilder logrotate` takes the same lock.
+
+---
+
+# Module protocol
+Source: https://alekzonder.github.io/onebuilder/module-protocol
+
+A module teaches onebuilder one kind of artifact. It is an executable named
+`onebuilder-<name>` in the modules directory (`paths.modules`), written in
+any language. onebuilder starts it, writes one JSON request to its stdin and
+reads one JSON document from its stdout.
+
+This page describes protocol version **1**. `onebuilder version` prints the
+versions onebuilder speaks; `onebuilder module list` prints the version of
+every installed module.
+
+## What a module does and does not do
+
+A module answers two questions and nothing else:
+
+- **what is published now** (`current`): the version of the last artifact
+  and the commit it was built from;
+- **build and publish exactly this version** (`build`).
+
+A module never decides whether to build, keeps no state between calls and
+sends no notifications. onebuilder fetches the repository, compares
+commits, runs the tests, counts failures, picks the version and notifies.
+
+The one hard requirement: **what `build` publishes, `current` must report.**
+After a successful `build` of version `13` from commit `a1b2...`, `current`
+answers version `13`, revision `a1b2...`. The version and the commit
+therefore have to live in the artifact or beside it (a label, a file name,
+metadata), because onebuilder stores them nowhere.
+
+## Commands
+
+| Command | stdin | stdout | stderr |
+|---|---|---|---|
+| `onebuilder-<name> describe` | nothing | the description | ignored |
+| `onebuilder-<name> current` | a request | the current artifact | not shown: put what matters into `error.message` |
+| `onebuilder-<name> build` | a request | the outcome | the build log: everything a person wants to read about the build |
+
+Exit code `0` means stdout holds a valid answer, also when the answer is an
+error. Any other exit code, or output that is not the expected JSON, is a
+failure of the module itself.
+
+The environment of `current` and `build` is onebuilder's own plus the
+build's `env`.
+
+### `describe`
+
+```json
+{
+  "protocol": 1,
+  "name": "docker",
+  "version": "1.0.0",
+  "description": "Build docker images, publish them by version and move the latest tag",
+  "params_schema": { "type": "object", "required": ["image"], "additionalProperties": false, "properties": { "image": { "type": "string" } } }
+}
+```
+
+`name` must be the `<name>` of the file. `params_schema` is an optional
+JSON Schema (draft 2020-12): onebuilder checks every build's `params`
+against it before a run and in `onebuilder validate`, so a module can rely
+on its params being valid. Use `"additionalProperties": false` to catch
+typos.
+
+### `current`
+
+Request:
+
+```json
+{
+  "protocol": 1,
+  "config": "myapp",
+  "build": "api",
+  "params": { "image": "registry.example.com/myapp/api" },
+  "dir": "/var/lib/onebuilder/myapp/src/services/api",
+  "source_dir": "/var/lib/onebuilder/myapp/src",
+  "timeout_ms": 1800000
+}
+```
+
+`dir` and `source_dir` are not checked out for this call: they may hold any
+commit, or not exist before the first build. Ask the place the artifact is
+published to.
+
+Answer, one of:
+
+```json
+{ "artifact": { "version": "12", "revision": "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432", "ref": "registry.example.com/myapp/api:12" }, "error": null }
+```
+
+```json
+{ "artifact": null, "error": null }
+```
+
+```json
+{ "artifact": null, "error": { "message": "registry.example.com: connection refused" } }
+```
+
+| | onebuilder |
+|---|---|
+| an artifact with `version` and `revision` | compares commits and decides |
+| an artifact with an empty `revision` | builds once |
+| an artifact with an empty or non-numeric `version` | starts at version `1` |
+| `"artifact": null` without an error | there is none yet: builds version `1` |
+| `error` | the build is blocked: nothing is built, nothing is counted, the next run asks again |
+
+"I could not find out" must be an `error`, never `"artifact": null`: null
+means nothing was ever published, and the numbering would start over.
+
+### `build`
+
+Request:
+
+```json
+{
+  "protocol": 1,
+  "config": "myapp",
+  "build": "api",
+  "params": { "image": "registry.example.com/myapp/api" },
+  "version": "13",
+  "revision": "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0",
+  "source_dir": "/var/lib/onebuilder/myapp/src",
+  "dir": "/var/lib/onebuilder/myapp/src/services/api",
+  "timeout_ms": 1800000
+}
+```
+
+`source_dir` holds a clean checkout of `revision`; the build's tests have
+passed. Build in `dir` and publish exactly `version`.
+
+Answer, one of:
+
+```json
+{ "published": true, "artifact": { "version": "13", "revision": "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0", "ref": "registry.example.com/myapp/api:13", "digest": "sha256:..." }, "error": null }
+```
+
+```json
+{ "published": false, "artifact": null, "error": { "message": "docker build failed with exit code 1" } }
+```
+
+```json
+{ "published": false, "artifact": null, "error": { "message": "tag 13 already exists", "conflict": true, "next_version": "16" } }
+```
+
+| Key | |
+|---|---|
+| `artifact.ref` | how a person names the artifact; shown in the notification |
+| `artifact.digest` | optional |
+| `error.message` | one line, without secrets; shown in the output and the notification |
+| `error.conflict` | `version` is taken and nothing was published. onebuilder calls `build` again with another version |
+| `error.next_version` | optional with a conflict: the first version the module found free. Without it onebuilder tries `version + 1` |
+
+**Never overwrite a version that exists**: answer with a conflict. After
+10 conflicts in a row in one run onebuilder fails the build.
+
+## Timeouts and signals
+
+`timeout_ms` is the time the module has; stop what you started and answer
+with an error before it runs out. When it has run out, or when onebuilder
+is interrupted, onebuilder kills the module's whole process group
+(`SIGKILL`), so nothing a module started outlives it.
+
+## Compatibility
+
+onebuilder refuses a module whose `protocol` it does not speak, with a
+message that says which side to update. A change of the JSON that an
+existing module or onebuilder could not understand gets a new protocol
+version; added optional keys do not. Ignore keys you do not know.
+
+## A module in Go
+
+`pkg/module` does the reading, writing, timeouts and exit codes:
+
+```go
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+
+	"github.com/alekzonder/onebuilder/pkg/module"
+)
+
+type params struct {
+	Bucket string `json:"bucket"`
+}
+
+func main() {
+	module.Main(module.Module{
+		Description: module.Description{
+			Name:         "s3",
+			Version:      "0.1.0",
+			Description:  "Publish archives to an S3 bucket",
+			ParamsSchema: json.RawMessage(`{"type":"object","required":["bucket"],"additionalProperties":false,"properties":{"bucket":{"type":"string"}}}`),
+		},
+		Current: func(ctx context.Context, req module.CurrentRequest) (*module.Artifact, error) {
+			var p params
+			if err := module.DecodeParams(req.Params, &p); err != nil {
+				return nil, err
+			}
+			// nil, nil: nothing published yet. An error: could not find out.
+			return latest(ctx, p.Bucket)
+		},
+		Build: func(ctx context.Context, req module.BuildRequest, log io.Writer) (*module.Artifact, error) {
+			var p params
+			if err := module.DecodeParams(req.Params, &p); err != nil {
+				return nil, err
+			}
+			if taken(ctx, p.Bucket, req.Version) {
+				return nil, module.Conflict("version "+req.Version+" already exists", "")
+			}
+			// Write what a person wants to read to log; publish; return the artifact.
+			return upload(ctx, p.Bucket, req, log)
+		},
+	})
+}
+```
+
+Build it as `onebuilder-s3`, copy it into the modules directory, and
+`onebuilder module list` shows it. The bundled modules in
+`cmd/onebuilder-command` and `cmd/onebuilder-docker` are complete examples.
+
+## A module in any other language
+
+Read the first argument, for `current` and `build` read JSON from stdin,
+print JSON to stdout, exit with `0`. Check a module by hand:
+
+```sh
+onebuilder-s3 describe
+echo '{"protocol":1,"config":"c","build":"b","params":{"bucket":"x"},"dir":".","source_dir":"."}' | onebuilder-s3 current
+```
+
+---
+
+# command module
+Source: https://alekzonder.github.io/onebuilder/modules/command
+
+For everything that has no module of its own: an archive, a package, a
+binary uploaded somewhere. Commands of the config say what is published and
+how to build and publish one version.
+
+```yaml
+builds:
+  - name: static
+    module: command
+    dir: web
+    env:
+      OUT: /srv/artifacts/site
+    params:
+      current: |
+        ls "$OUT" 2>/dev/null | sed -n 's/^site-\([0-9]*\)-\([0-9a-f]*\)\.tgz$/\1 \2/p' | sort -n | tail -n 1
+      exists: ls "$OUT"/site-"$VERSION"-*.tgz >/dev/null 2>&1
+      build: |
+        npm ci && npm run build &&
+        mkdir -p "$OUT" &&
+        tar czf "$OUT/site-$VERSION-$REVISION.tgz" -C dist .
+```
+
+The complete config is `examples/archive.yaml`.
+
+## Params
+
+| Param | | |
+|---|---|---|
+| `current` | required | prints the version and the commit of the last published artifact |
+| `build` | required | builds and publishes `$VERSION` from the commit `$REVISION` |
+| `exists` | optional | exit code `0` when `$VERSION` is already published |
+
+Every command is run by `sh -c`. Its environment is onebuilder's own, the
+build's `env` and:
+
+| Variable | In | |
+|---|---|---|
+| `VERSION` | `exists`, `build` | the version to build |
+| `REVISION` | `exists`, `build` | the full id of the commit |
+| `SOURCE_DIR` | all | the root of the clone |
+| `CONFIG`, `BUILD` | all | the names of the config and of the build |
+
+`${VAR}` in a param is replaced from onebuilder's environment when the
+config is loaded; `$VAR` without braces is left for the shell. See
+[Configuration](/configuration#environment-variables).
+
+## `current`
+
+It is how onebuilder knows what is published, so it is the command that
+makes the build stateless: the artifact, or the place it is published to,
+must be able to tell its version and its commit.
+
+| It prints | Meaning |
+|---|---|
+| nothing, exit code `0` | no artifact yet: version `1` is built |
+| `12 9f8e7d6c...` | version `12`, built from that commit |
+| `12` | version `12`, commit unknown: the next run builds once |
+| anything, exit code not `0` | it could not find out: the build is [blocked](/how-it-decides#blocked-builds). The last line of its stderr is the error |
+
+Print the full commit id as it was given in `$REVISION`. A failure to
+reach the place must be an exit code other than `0`, not empty output:
+empty output means "nothing was ever built", and version `1` would be built
+again.
+
+`current` runs in the build's `dir` when that exists (before the first
+checkout it does not), in the root of the clone otherwise. The tree may hold any commit at that moment: ask the place the artifact is
+published to, not the working tree.
+
+## `exists`
+
+Without `exists` the module trusts `current`. With it, a version number
+that is taken is never overwritten: when `exists` exits with `0` nothing is
+built and onebuilder tries the next number. Give it whenever a number can
+be taken without `current` knowing, for example when a build can publish
+its file and then fail.
+
+## `build`
+
+Runs in the build's `dir`, on a clean checkout of the commit, after the
+tests. Exit code `0` means `$VERSION` is published. Anything it prints goes
+to the build log, and its last lines into the failure notification.
+
+The command must publish in a way `current` can read back. Publish as the
+last step, so that a build that fails leaves nothing `current` would
+report.
+
+## Examples
+
+A version file next to the artifact:
+
+```yaml
+    params:
+      current: cat /srv/artifacts/tool/CURRENT 2>/dev/null || true
+      build: |
+        make dist &&
+        cp dist/tool "/srv/artifacts/tool/tool-$VERSION" &&
+        echo "$VERSION $REVISION" > /srv/artifacts/tool/CURRENT
+```
+
+An object store, where a failure to list must block instead of starting
+over from `1`:
+
+```yaml
+    params:
+      current: |
+        set -e
+        aws s3 cp "s3://my-bucket/tool/CURRENT" - 2>/dev/null || {
+          aws s3 ls "s3://my-bucket/tool/" >/dev/null   # fails when unreachable
+        }
+      exists: aws s3 ls "s3://my-bucket/tool/tool-$VERSION" >/dev/null
+      build: |
+        make dist &&
+        aws s3 cp dist/tool "s3://my-bucket/tool/tool-$VERSION" &&
+        echo "$VERSION $REVISION" | aws s3 cp - "s3://my-bucket/tool/CURRENT"
+```
+
+---
+
+# docker module
+Source: https://alekzonder.github.io/onebuilder/modules/docker
+
+Builds a docker image, publishes it under its version and moves the
+`latest` tag to it. The version and the commit are labels of the image, and
+that is where onebuilder reads them from before the next build.
+
+```yaml
+builds:
+  - name: api
+    module: docker
+    dir: services/api
+    params:
+      image: registry.example.com/myapp/api
+```
+
+The host needs the `docker` CLI, access to the daemon for the user that
+runs onebuilder, and a login to the registry (`docker login`). `docker
+buildx` is used when it is there; without it the module still works, see
+below.
+
+## Params
+
+```yaml
+    params:
+      image: registry.example.com/myapp/api   # REQUIRED, without a tag
+      dockerfile: Dockerfile     # relative to the build's dir
+      context: .                 # relative to the build's dir
+      build_args:                # --build-arg, in name order
+        NPM_TOKEN: "${NPM_TOKEN}"
+      target: ""                 # --target
+      platform: ""               # --platform, e.g. linux/amd64
+      push: true                 # false: keep the image in the local docker only
+      latest_tag: latest         # the tag that names the current version
+      tags: []                   # more tags moved to every new version, e.g. [stable]
+      version_label: org.opencontainers.image.version
+      revision_label: org.opencontainers.image.revision
+      command: ""                # your own build command, see below
+```
+
+Unknown params are errors; `onebuilder validate` checks them.
+
+## What a build does
+
+For version `13` of the image above:
+
+1. **Is `:13` taken?** If the tag exists, nothing is built: the module
+   looks for the first free number above it and onebuilder builds that one.
+   A tag is never overwritten.
+2. **Build:**
+
+   ```
+   docker build --label org.opencontainers.image.version=13 \
+     --label org.opencontainers.image.revision=<commit> \
+     --label io.onebuilder.build=myapp/api \
+     -f Dockerfile -t registry.example.com/myapp/api:13 .
+   ```
+
+   in the build's `dir`, with the build's `env` in its environment.
+3. **Push `:13`.**
+4. **Move the other tags** to the same image and push them: `tags` first,
+   `latest_tag` last. After each push the digest the registry reports is
+   compared with the digest of `:13`; when something else on the host moved
+   the local tag in between, the step is repeated, up to 5 times.
+5. The local `:13` tag is removed; the image stays under `latest`.
+
+`latest` moves last, so a build that fails half-way leaves a taken number
+but never a wrong "current version". The next run skips that number.
+
+## The current version
+
+Before deciding, onebuilder asks the module what is published. The module
+reads the labels of `<image>:<latest_tag>` in the registry:
+
+| | |
+|---|---|
+| the tag does not exist | no artifact yet: version `1` is built |
+| the labels are there | that version and commit |
+| the image has no version label | an artifact without a version: version `1` is built next, or the first free number |
+| the registry cannot be reached, or refuses to answer (the login expired, no access) | the build is [blocked](/how-it-decides#blocked-builds), nothing is built |
+
+A refusal is never taken for "the tag does not exist", because that would
+start the numbering over. Some registries (Docker Hub among them) answer
+"access denied" for a repository that does not exist yet: there the first
+build stays blocked until the repository is created in the registry.
+
+With `docker buildx` the labels are read without pulling the image
+(`docker buildx imagetools inspect`). Without buildx the module pulls
+`<image>:<latest_tag>` and inspects it. For an image of several platforms
+the labels of the first platform by name are used.
+
+## Taking over images built by something else
+
+If the images already carry their version and commit in other labels, name
+them, and onebuilder continues the numbering:
+
+```yaml
+    params:
+      image: registry.example.com/myapp/api
+      version_label: com.example.build.version
+      revision_label: com.example.build.commit
+```
+
+New images get the same labels. If the existing images carry no commit, the
+first run builds once (`the artifact has no revision`) and goes on from
+there.
+
+## Without a registry
+
+```yaml
+    params:
+      image: myapp/api
+      push: false
+```
+
+The image is built and tagged `myapp/api:<version>` and `myapp/api:latest`
+in the local docker; nothing is pushed and the registry is never asked. The
+current version is read from the local `latest`, and "taken" means a local
+tag. Version tags are kept, because they are the only copies.
+
+## Your own build command
+
+When `docker build` with the params above is not enough (bake, a wrapper
+script, secrets, extra flags), give a command. It is run by `sh -c` in the
+build's `dir` and must leave a local image tagged `$TAG` that carries the
+labels:
+
+```yaml
+    params:
+      image: registry.example.com/myapp/api
+      command: docker buildx build --load --secret id=npm,env=NPM_TOKEN $LABELS -t "$TAG" .
+```
+
+| Variable | |
+|---|---|
+| `IMAGE` | the `image` param |
+| `VERSION`, `REVISION` | the version to build and the full commit id |
+| `TAG` | `<image>:<version>`, the tag the command must produce |
+| `LABELS` | the `--label ...` arguments, to pass unquoted |
+| `PLATFORM` | the `platform` param |
+
+`dockerfile`, `context`, `build_args` and `target` are not used then.
+After the command the module checks the image and its labels, and refuses
+to push an image without them (`... lacks label ...; pass $LABELS to docker
+build`). Pushing and moving the tags stay with the module.
+
+## Errors
+
+| Message | Meaning |
+|---|---|
+| `docker build failed with exit code 1` | the build itself; its output is in the notification and in the build log |
+| `docker push <ref> failed: <last line of docker>` | usually the login or the network; the attempt is counted and tried again on the next run |
+| `could not move <ref> to version <n>: ...` | the tag kept pointing at another image after 5 tries |
+| `reading <ref> failed: ...` | the registry could not be asked; the build is blocked |
+
+---
+
+# Notifications
+Source: https://alekzonder.github.io/onebuilder/notifications
+
+onebuilder tells [onenotify](https://github.com/alekzonder/onenotify) about
+builds, and onenotify delivers to its channels (Telegram, mail, ntfy) with
+its own queue and retries. onebuilder calls
+
+```
+onenotify [-c <notify.config>] send --title <title> --level <level> --text-file - [--tag <tag>]... [--channel <name>]...
+```
+
+with the text on standard input. The host name in front of a title is
+added by onenotify.
+
+```yaml
+notify:
+  enabled: true
+  command: onenotify        # a name in PATH or a path
+  config: ""                # onenotify's -c
+  on: [success, failure]
+  channels: []              # empty: every enabled channel
+  tags: [build]
+```
+
+`on: [failure]` keeps quiet about successful builds. Recoveries
+(`BUILD UNBLOCKED`, `SOURCE RECOVERED`) belong to `failure`: whoever heard
+about the problem hears that it is over.
+
+onebuilder must run as the same user as onenotify, or as one that can write
+to its spool.
+
+## What is sent
+
+| When | Level | Title |
+|---|---|---|
+| a version was published | `ok` | `BUILT myapp/api 13` |
+| the first failure of a commit | `error` | `BUILD FAILED myapp/api` |
+| the last attempt of a commit failed | `error` | `BUILD GAVE UP myapp/api` |
+| a module cannot read the current artifact | `error` | `BUILD BLOCKED myapp/api` |
+| it can again | `ok` | `BUILD UNBLOCKED myapp/api` |
+| the repository cannot be fetched | `error` | `SOURCE FAILED myapp` |
+| it can again | `ok` | `SOURCE RECOVERED myapp` |
+
+Attempts between the first failure and giving up are only in the log. With
+`fail_attempts: 1` there is one `BUILD FAILED` and no `BUILD GAVE UP`. A
+failure of a run asked for with `--retry` or `--build` after the build gave
+up is told about as `BUILD FAILED`.
+
+### A published version
+
+```
+[build-01] BUILT myapp/api 13
+
+artifact: registry.example.com/myapp/api:13
+module: docker
+revision: a1b2c3d fix login redirect
+previous: 12 (9f8e7d6)
+took: 2m 41s
+```
+
+`revision` is the short commit id and the first line of its message;
+`previous` is left out for the first version.
+
+### A failure
+
+```
+[build-01] BUILD FAILED myapp/api
+
+module: docker
+revision: a1b2c3d fix login redirect
+stage: test
+attempt: 1 of 3
+error: exit code 1
+output:
+ok   pkg/a
+FAIL: TestLogin (0.02s)
+```
+
+`stage` is `diff`, `checkout`, `test` or `build`. A `BUILD GAVE UP` message is the
+same with the last attempt's number and ends with
+
+```
+not retried until a new commit, --retry or --build
+```
+
+### Blocked, source
+
+```
+[build-01] BUILD BLOCKED myapp/api
+
+module: docker
+error: reading registry.example.com/myapp/api:latest failed: ... connection refused
+the build is tried again on every run
+```
+
+```
+[build-01] BUILD UNBLOCKED myapp/api
+
+failed for: 1h 12m (since 2026-12-02 08:11:02 UTC)
+```
+
+`SOURCE FAILED` carries `ref:` and `error:`, `SOURCE RECOVERED` the same
+`failed for:` line. The url of the repository is never part of a message:
+it may carry a token.
+
+## Output of a failed stage
+
+A failure message ends with the last 30 lines (at most 2000 characters) of
+what the failed stage printed: the test command, or the module's build.
+Terminal colours are removed. The full output is in the build log, whose
+path is in the result (`log_file`) and under `<log.dir>/<name>/builds/`.
+
+Build output can show secrets (a token echoed by a script, a build
+argument). A build with
+
+```yaml
+    notify_output: false
+```
+
+sends failures without the `output:` part.
+
+## When onenotify does not work
+
+A notification never changes the result of a build.
+
+| onenotify | onebuilder |
+|---|---|
+| exits with `0` | delivered |
+| exits with `1` | queued; onenotify delivers with its next run |
+| exits with `2`, or cannot be started, or takes longer than 30s | a warning in onebuilder's log; the build result and the exit code stay as they are |
+
+`onebuilder validate` warns when `notify.command` is not installed.
+
+---
+
+# Output and exit codes
+Source: https://alekzonder.github.io/onebuilder/output-and-exit-codes
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | everything was built, or there was nothing to do. A config another run is working on (`LOCKED`) is not an error |
+| `1` | at least one build failed, gave up or is blocked, or a repository cannot be fetched |
+| `2` | onebuilder could not do its job: bad arguments, a config that cannot be loaded, a missing or incompatible module, params a module does not accept, an interrupted run. The reason is on stderr |
+
+When one config of several cannot be used, the others still run and the
+exit code is `2`.
+
+## Text output
+
+One line per build, then a summary:
+
+```console
+$ onebuilder
+BUILT    myapp/api     13  a1b2c3d  (docker, 2m 41s)
+SKIP     myapp/worker  7   no changes in watched paths
+FAILED   myapp/web         test: exit code 1  (attempt 1 of 3)
+         ok   pkg/a
+         FAIL: TestLogin (0.02s)
+GAVE UP  myapp/cron        build failed 3 times at 9f8e7d6
+BLOCKED  myapp/img         current: registry is down
+LOCKED   other             another run is in progress
+FAILED   gone              source: git fetch: ... Could not resolve host
+
+5 builds: 1 built, 1 skipped, 3 failed
+```
+
+| Word | Meaning | Then |
+|---|---|---|
+| `BUILT` | a version was published | the new version, the commit, the module, how long it took |
+| `SKIP` | nothing to do | the current version, why |
+| `FAILED` | a stage failed | the stage and the error, the attempt, the last 5 lines of its output |
+| `GAVE UP` | the commit failed `fail_attempts` times and is not tried | which stage, at which commit |
+| `BLOCKED` | the module cannot read the current artifact | the error |
+| `WOULD BUILD` | with `--dry-run`: the next run builds it | the version it would get, why |
+| `LOCKED` | the config is being worked on by another run | |
+| `FAILED <config>` with `source:` | the repository cannot be fetched | the error of git |
+
+A build skipped because an earlier run already found nothing to do at this
+commit shows no version (`nothing to do at a1b2c3d`): its module is not
+asked. `onebuilder status` always asks.
+
+## JSON output
+
+`-o json` prints one document:
+
+```json
+{
+  "configs": [
+    {
+      "config": "myapp",
+      "revision": "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0",
+      "builds": [
+        {
+          "config": "myapp",
+          "build": "api",
+          "module": "docker",
+          "status": "built",
+          "version": "13",
+          "revision": "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0",
+          "ref": "registry.example.com/myapp/api:13",
+          "reason": "changed: services/api/main.go",
+          "duration_ms": 161000,
+          "log_file": "/var/log/onebuilder/myapp/builds/20261202T101502Z-api.log"
+        }
+      ]
+    }
+  ]
+}
+```
+
+| Key of a config | |
+|---|---|
+| `config` | its name |
+| `locked` | `true` when another run was in progress; nothing else is set then |
+| `revision` | the commit of `source.ref` |
+| `source_error` | why the repository could not be fetched; `builds` is empty then |
+| `builds` | one object per build that was looked at |
+
+| Key of a build | |
+|---|---|
+| `status` | `built`, `skipped`, `failed`, `gave_up`, `blocked`, `would_build` |
+| `version` | `built` and `would_build`: the new version; `skipped`: the current one; otherwise absent |
+| `revision` | the commit the run looked at |
+| `ref` | `built`: what the module calls the artifact |
+| `reason` | why the build ran or did not |
+| `stage`, `error` | `failed`, `gave_up`, `blocked`: where and why |
+| `output` | `failed`: the last 30 lines of the failed stage |
+| `attempt`, `attempts` | `failed`, `gave_up`: which attempt of how many |
+| `duration_ms` | how long the build took in this run |
+| `log_file` | the full output of the tests and of the module |
+
+## `onebuilder status`
+
+```console
+$ onebuilder status
+myapp  main at b2c3d4e
+  api     pending, next version 14: changed: services/api/main.go
+  worker  up to date, version 7: no changes in watched paths
+  web     gave up: test failed 3 times at b2c3d4e
+  img     blocked: registry is down
+```
+
+It fetches and asks the modules like a run, but builds nothing, changes no
+state and notifies nobody. `-o json` gives the document above with the
+statuses `would_build`, `skipped`, `gave_up`, `blocked`. The exit code is
+`1` when a build gave up or is blocked or a repository cannot be fetched.
+
+## Logs
+
+| File | What |
+|---|---|
+| `<log.dir>/<name>/onebuilder.log` | one line per build and per problem, at `log.level` |
+| `<log.dir>/<name>/builds/<UTC time>-<build>.log` | everything the test command and the module printed in one attempt |
+
+Warnings and errors are also printed on stderr, so cron mails them and
+systemd puts them into the journal. A state that lasts (a build that gave
+up or is blocked, a repository that cannot be fetched) is an error on the
+run it starts and an `info` line on the runs after it. `--log-level debug` prints the whole
+log on stderr as well.
+
+`onebuilder logrotate` rotates `onebuilder.log` by `log.rotate` and removes
+build logs older than `log.rotate.max_age`. Run it once a day.

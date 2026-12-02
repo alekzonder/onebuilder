@@ -1,0 +1,26 @@
+{
+  "artifacts": {
+    "markdown": {
+      "pattern": "https://alekzonder.github.io/onebuilder/{route}.md"
+    },
+    "api": {
+      "openapi": "https://alekzonder.github.io/onebuilder/openapi.json",
+      "pages": "https://alekzonder.github.io/onebuilder/api/docs/pages.json"
+    },
+    "llmsFullTxt": "https://alekzonder.github.io/onebuilder/llms-full.txt",
+    "llmsTxt": "https://alekzonder.github.io/onebuilder/llms.txt",
+    "aiCatalog": "https://alekzonder.github.io/onebuilder/.well-known/ai-catalog.json",
+    "apiCatalog": "https://alekzonder.github.io/onebuilder/.well-known/api-catalog",
+    "sitemap": "https://alekzonder.github.io/onebuilder/sitemap.xml"
+  },
+  "description": "Builds artifacts from a git repository when what they are made of changed: YAML builds, cron, versions kept in the artifact, notifications through onenotify.",
+  "generator": "blume@1.7.3",
+  "name": "onebuilder",
+  "site": "https://alekzonder.github.io",
+  "contentUsage": {
+    "search": true,
+    "ai-input": true,
+    "ai-train": true
+  },
+  "repository": "https://github.com/alekzonder/onebuilder"
+}

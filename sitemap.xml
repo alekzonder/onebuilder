@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://alekzonder.github.io/onebuilder/configuration</loc></url>
+  <url><loc>https://alekzonder.github.io/onebuilder/development</loc></url>
+  <url><loc>https://alekzonder.github.io/onebuilder/getting-started</loc></url>
+  <url><loc>https://alekzonder.github.io/onebuilder/how-it-decides</loc></url>
+  <url><loc>https://alekzonder.github.io/onebuilder/module-protocol</loc></url>
+  <url><loc>https://alekzonder.github.io/onebuilder/modules/command</loc></url>
+  <url><loc>https://alekzonder.github.io/onebuilder/modules/docker</loc></url>
+  <url><loc>https://alekzonder.github.io/onebuilder/notifications</loc></url>
+  <url><loc>https://alekzonder.github.io/onebuilder/output-and-exit-codes</loc></url>
+  <url><loc>https://alekzonder.github.io/onebuilder</loc></url>
+</urlset>

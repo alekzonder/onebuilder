@@ -1,0 +1,79 @@
+{
+  "actions": [],
+  "cta": null,
+  "featured": [],
+  "root": "/",
+  "selectors": [],
+  "sidebar": [
+    {
+      "description": "Builds artifacts from a git repository when what they are made of changed.",
+      "kind": "page",
+      "label": "Introduction",
+      "pageId": "filesystem:index.md",
+      "route": "/"
+    },
+    {
+      "kind": "page",
+      "label": "Getting started",
+      "pageId": "filesystem:getting-started.md",
+      "route": "/getting-started"
+    },
+    {
+      "kind": "page",
+      "label": "Configuration",
+      "pageId": "filesystem:configuration.md",
+      "route": "/configuration"
+    },
+    {
+      "kind": "page",
+      "label": "How it decides",
+      "pageId": "filesystem:how-it-decides.md",
+      "route": "/how-it-decides"
+    },
+    {
+      "kind": "page",
+      "label": "Notifications",
+      "pageId": "filesystem:notifications.md",
+      "route": "/notifications"
+    },
+    {
+      "kind": "page",
+      "label": "Output and exit codes",
+      "pageId": "filesystem:output-and-exit-codes.md",
+      "route": "/output-and-exit-codes"
+    },
+    {
+      "kind": "page",
+      "label": "Module protocol",
+      "pageId": "filesystem:module-protocol.md",
+      "route": "/module-protocol"
+    },
+    {
+      "kind": "page",
+      "label": "Development",
+      "pageId": "filesystem:development.md",
+      "route": "/development"
+    },
+    {
+      "children": [
+        {
+          "kind": "page",
+          "label": "docker",
+          "pageId": "filesystem:modules/docker.md",
+          "route": "/modules/docker"
+        },
+        {
+          "kind": "page",
+          "label": "command",
+          "pageId": "filesystem:modules/command.md",
+          "route": "/modules/command"
+        }
+      ],
+      "display": "group",
+      "kind": "group",
+      "label": "Modules",
+      "path": "/modules"
+    }
+  ],
+  "tabs": []
+}

@@ -1,0 +1,19 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://alekzonder.github.io/onebuilder/api/docs",
+      "service-desc": [
+        {
+          "href": "https://alekzonder.github.io/onebuilder/openapi.json",
+          "type": "application/json"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://alekzonder.github.io/onebuilder",
+          "type": "text/html"
+        }
+      ]
+    }
+  ]
+}

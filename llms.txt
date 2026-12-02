@@ -1,0 +1,29 @@
+# onebuilder
+
+> Builds artifacts from a git repository when what they are made of changed: YAML builds, cron, versions kept in the artifact, notifications through onenotify.
+
+## Docs
+
+- [onebuilder](https://alekzonder.github.io/onebuilder): Builds artifacts from a git repository when what they are made of changed.
+- [Getting started](https://alekzonder.github.io/onebuilder/getting-started)
+- [Configuration](https://alekzonder.github.io/onebuilder/configuration)
+- [How it decides](https://alekzonder.github.io/onebuilder/how-it-decides)
+- [Notifications](https://alekzonder.github.io/onebuilder/notifications)
+- [Output and exit codes](https://alekzonder.github.io/onebuilder/output-and-exit-codes)
+- [Module protocol](https://alekzonder.github.io/onebuilder/module-protocol)
+- [Development](https://alekzonder.github.io/onebuilder/development)
+
+## Modules
+
+- [docker module](https://alekzonder.github.io/onebuilder/modules/docker)
+- [command module](https://alekzonder.github.io/onebuilder/modules/command)
+
+## Agent resources
+
+- [llms-full.txt](https://alekzonder.github.io/onebuilder/llms-full.txt): The full Markdown of every page in one file.
+- [Page Markdown](https://alekzonder.github.io/onebuilder/index.md): Append `.md` to any page URL to fetch that page as raw Markdown.
+- [JSON API](https://alekzonder.github.io/onebuilder/api/docs/pages.json): Page index of the JSON docs API; each entry links the page's JSON and Markdown forms. Described by the OpenAPI document at https://alekzonder.github.io/onebuilder/openapi.json.
+- [API catalog](https://alekzonder.github.io/onebuilder/.well-known/api-catalog): RFC 9727 linkset of the APIs documented here.
+- [AI catalog](https://alekzonder.github.io/onebuilder/.well-known/ai-catalog.json): ARD manifest of the agent-facing resources on this site (MCP server, skills, APIs).
+- [agent-readability.json](https://alekzonder.github.io/onebuilder/agent-readability.json): Manifest of every agent-facing artifact on this site.
+- [Sitemap](https://alekzonder.github.io/onebuilder/sitemap.xml): Every indexable page URL with its last-modified date.

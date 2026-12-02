@@ -1,0 +1,16 @@
+/onebuilder/*.md
+  Content-Type: text/markdown; charset=utf-8
+/onebuilder/*.mdx
+  Content-Type: text/markdown; charset=utf-8
+/onebuilder/*.txt
+  Content-Type: text/plain; charset=utf-8
+/onebuilder/
+  Link: </onebuilder/.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json", </onebuilder/.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", </onebuilder/openapi.json>; rel="service-desc"; type="application/json", </onebuilder/agent-readability.json>; rel="describedby"; type="application/json", </onebuilder/llms.txt>; rel="describedby"; type="text/plain", </onebuilder/index.md>; rel="alternate"; type="text/markdown"
+/onebuilder/.well-known/api-catalog
+  Content-Type: application/linkset+json
+/onebuilder/.well-known/ai-catalog.json
+  Access-Control-Allow-Origin: *
+/onebuilder/.well-known/ard.json
+  Access-Control-Allow-Origin: *
+/onebuilder/.well-known/api-catalog
+  Access-Control-Allow-Origin: *
