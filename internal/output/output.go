@@ -16,7 +16,7 @@ import (
 // Exit codes that follow from a report.
 const (
 	ExitOK     = 0
-	ExitFailed = 1 // a build failed, gave up or is blocked, or a repository cannot be fetched
+	ExitFailed = 1 // a build failed, gave up or is blocked, a repository cannot be fetched or its builds file cannot be used
 )
 
 // outputLines is how many last lines of a failed stage the text output shows.
@@ -29,7 +29,7 @@ func failed(status string) bool {
 // ExitCode is 0 when nothing failed.
 func ExitCode(results []*runner.ConfigResult) int {
 	for _, c := range results {
-		if c.SourceError != "" {
+		if c.SourceError != "" || c.BuildsError != "" {
 			return ExitFailed
 		}
 		for _, b := range c.Builds {
@@ -124,6 +124,8 @@ func rows(results []*runner.ConfigResult) []row {
 			out = append(out, row{label: "LOCKED", name: c.Config, detail: "another run is in progress"})
 		case c.SourceError != "":
 			out = append(out, row{label: "FAILED", name: c.Config, detail: "source: " + c.SourceError})
+		case c.BuildsError != "":
+			out = append(out, row{label: "FAILED", name: c.Config, detail: "builds: " + c.BuildsError})
 		}
 		for _, b := range c.Builds {
 			out = append(out, buildRow(b))

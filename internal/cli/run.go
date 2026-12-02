@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -14,11 +15,12 @@ import (
 )
 
 type runOptions struct {
-	builds []string
-	retry  bool
-	dryRun bool
-	wait   time.Duration
-	format string
+	builds  []string
+	retry   bool
+	rebuild bool
+	dryRun  bool
+	wait    time.Duration
+	format  string
 }
 
 const runLong = `Do one run of every config.
@@ -27,22 +29,30 @@ For each config: take its lock, fetch the repository, and for every enabled
 build compare the last published artifact with the commit of source.ref. A
 build runs when there is no artifact yet or when a path of its "watch" (and
 not of its "ignore") changed since the commit the artifact was built from.
-A build that runs: checkout, the "test" command, then the module builds and
-publishes the next version.
+A build without "watch" runs on every new commit. A build that runs:
+checkout, the "test" command, then the module builds and publishes the next
+version.
+
+With source.builds_file the builds are not in the config: they are read from
+that file of the fetched commit. When the file changed since an artifact was
+built, the build runs whatever its "watch" says. A file that cannot be used
+is reported once and nothing of the config is built until it is fixed.
 
 A config that another run is working on is skipped (LOCKED); that is not an
 error. A commit whose build failed fail_attempts times is not tried again
-until there is a new commit, --retry or --build.`
+until there is a new commit, --retry, --build or --rebuild.`
 
 const runExample = `  onebuilder
   onebuilder run -c /etc/onebuilder/myapp.yaml
   onebuilder --dry-run
   onebuilder -c /etc/onebuilder/myapp.yaml --build api --build worker
   onebuilder --build myapp/api
+  onebuilder -c /etc/onebuilder/myapp.yaml --rebuild
   onebuilder --retry -o json`
 
 func addRunFlags(cmd *cobra.Command, o *runOptions) {
 	cmd.Flags().StringArrayVar(&o.builds, "build", nil, "run only this build, without the checks that would skip it; <build> with one config, <config>/<build> with several; repeatable")
+	cmd.Flags().BoolVar(&o.rebuild, "rebuild", false, "run every enabled build, without the checks that would skip it")
 	cmd.Flags().BoolVar(&o.retry, "retry", false, "try again the builds that gave up on their commit")
 	cmd.Flags().BoolVar(&o.dryRun, "dry-run", false, "fetch and decide, but run no tests, build nothing and notify nobody")
 	cmd.Flags().DurationVar(&o.wait, "wait", 0, "wait this long for a config another run is working on, e.g. 10m (default: skip it)")
@@ -93,7 +103,9 @@ func selectBuilds(cfgs []*config.Config, builds []string) (map[string][]string, 
 		if cfg == nil {
 			return nil, fmt.Errorf("--build %s: there is no config named %q", b, cfgName)
 		}
-		if cfg.Build(build) == nil {
+		// Builds kept in the repository are known after the fetch: the
+		// run itself tells when there is no such build.
+		if cfg.Source.BuildsFile == "" && cfg.Build(build) == nil {
 			return nil, fmt.Errorf("--build %s: there is no build %q in %s", b, build, cfg.File)
 		}
 		only[cfgName] = append(only[cfgName], build)
@@ -151,11 +163,14 @@ func (a *app) run(ctx context.Context, o *runOptions) error {
 	for _, e := range errs {
 		a.warn("%v", e)
 	}
+	if o.rebuild && len(o.builds) > 0 {
+		return errors.New("--rebuild cannot be used with --build: --rebuild runs every enabled build, --build only the named ones")
+	}
 	only, err := selectBuilds(cfgs, o.builds)
 	if err != nil {
 		return err
 	}
-	opts := runner.Options{Retry: o.retry, DryRun: o.dryRun, Wait: o.wait}
+	opts := runner.Options{Retry: o.retry, DryRun: o.dryRun, Wait: o.wait, Rebuild: o.rebuild}
 	results, failed := a.runConfigs(ctx, cfgs, only, opts, false)
 	if err := output.Write(a.stdout, o.format, results); err != nil {
 		return err

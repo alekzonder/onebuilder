@@ -3,6 +3,7 @@ package output
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/alekzonder/onebuilder/internal/runner"
@@ -99,10 +100,30 @@ func TestExitCode(t *testing.T) {
 		{one(runner.StatusBlocked), 1},
 		{[]*runner.ConfigResult{{Config: "a", Locked: true}}, 0},
 		{[]*runner.ConfigResult{{Config: "a", SourceError: "x"}}, 1},
+		{[]*runner.ConfigResult{{Config: "a", Revision: "0123456", BuildsError: "x"}}, 1},
 	}
 	for i, c := range cases {
 		if got := ExitCode(c.res); got != c.want {
 			t.Errorf("case %d: ExitCode = %d, want %d", i, got, c.want)
 		}
+	}
+}
+
+func TestWriteBuildsError(t *testing.T) {
+	res := []*runner.ConfigResult{{Config: "app", Revision: "0123456789", BuildsError: ".onebuilder.yaml at 0123456: yaml: line 3: did not find expected key", Builds: []runner.BuildResult{}}}
+	var out bytes.Buffer
+	if err := Write(&out, "text", res); err != nil {
+		t.Fatal(err)
+	}
+	want := "FAILED  app    builds: .onebuilder.yaml at 0123456: yaml: line 3: did not find expected key\n\n0 builds\n"
+	if out.String() != want {
+		t.Fatalf("got:\n%q\nwant:\n%q", out.String(), want)
+	}
+	out.Reset()
+	if err := Write(&out, "json", res); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"builds_error": ".onebuilder.yaml at 0123456: yaml`) {
+		t.Fatalf("json:\n%s", out.String())
 	}
 }

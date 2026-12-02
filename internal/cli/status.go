@@ -23,8 +23,8 @@ no state is changed and nobody is notified. A build is one of:
   gave up      its commit failed fail_attempts times; see --retry of "run"
   blocked      its module cannot read the current artifact
 
-The exit code is 1 when a build gave up or is blocked or a repository cannot
-be fetched.`
+The exit code is 1 when a build gave up or is blocked, a repository cannot
+be fetched or its builds file (source.builds_file) cannot be used.`
 
 func (a *app) statusCmd() *cobra.Command {
 	format := "text"
@@ -96,6 +96,9 @@ func (a *app) printStatus(refs map[string]string, results []*runner.ConfigResult
 			continue
 		case c.SourceError != "":
 			fmt.Fprintf(a.stdout, "%s  source failed: %s\n", c.Config, c.SourceError)
+			continue
+		case c.BuildsError != "":
+			fmt.Fprintf(a.stdout, "%s  builds file failed: %s\n", c.Config, c.BuildsError)
 			continue
 		}
 		fmt.Fprintf(a.stdout, "%s  %s at %s\n", c.Config, refs[c.Config], source.Short(c.Revision))
