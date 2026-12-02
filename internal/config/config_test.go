@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -105,7 +106,7 @@ func TestBuildInheritsDefaults(t *testing.T) {
 	}
 }
 
-func TestWatchDefaultsToDir(t *testing.T) {
+func TestNoWatchDefault(t *testing.T) {
 	cfg, err := Load(write(t, minimal+`
   - name: all
     module: docker
@@ -113,12 +114,87 @@ func TestWatchDefaultsToDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := cfg.Build("api").Watch; !reflect.DeepEqual(got, []string{"services/api/"}) {
-		t.Errorf("watch of api = %v", got)
+	if got := cfg.Build("api").Watch; len(got) != 0 {
+		t.Errorf("watch of api = %v, want none: a build without watch runs on every commit", got)
 	}
-	all := cfg.Build("all")
-	if all.Dir != "." || !reflect.DeepEqual(all.Watch, []string{"**"}) {
+	if all := cfg.Build("all"); all.Dir != "." || len(all.Watch) != 0 {
 		t.Errorf("build all: dir %q watch %v", all.Dir, all.Watch)
+	}
+}
+
+const inRepo = `
+name: app
+source: { url: /srv/git/app.git, builds_file: %s }
+defaults: { fail_attempts: 7 }
+`
+
+func TestBuildsFile(t *testing.T) {
+	cfg, err := Load(write(t, fmt.Sprintf(inRepo, "./ci/../.onebuilder.yaml")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Source.BuildsFile != ".onebuilder.yaml" || len(cfg.Builds) != 0 {
+		t.Errorf("builds_file %q, builds %v", cfg.Source.BuildsFile, cfg.Builds)
+	}
+}
+
+func TestBuildsFileErrors(t *testing.T) {
+	for _, file := range []string{"/abs.yaml", "../x.yaml", "."} {
+		if _, err := Load(write(t, fmt.Sprintf(inRepo, file))); err == nil || !strings.Contains(err.Error(), "source.builds_file") {
+			t.Errorf("builds_file %q: error = %v", file, err)
+		}
+	}
+	for _, builds := range []string{"builds: []\n", "builds:\n  - { name: api, module: docker }\n"} {
+		_, err := Load(write(t, fmt.Sprintf(inRepo, "b.yaml")+builds))
+		if err == nil || !strings.Contains(err.Error(), "cannot be set together with source.builds_file") {
+			t.Errorf("%q: error = %v", builds, err)
+		}
+	}
+}
+
+func TestParseBuilds(t *testing.T) {
+	cfg, err := Load(write(t, fmt.Sprintf(inRepo, "b.yaml")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REGISTRY", "example.com")
+	builds, err := cfg.ParseBuilds([]byte(`
+builds:
+  - name: api
+    module: docker
+    params: { image: "${REGISTRY}/api" }
+  - name: worker
+    module: docker
+    fail_attempts: 2
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(builds) != 2 || builds[0].FailAttempts != 7 || builds[1].FailAttempts != 2 {
+		t.Fatalf("builds = %+v", builds)
+	}
+	if string(builds[0].Params) != `{"image":"example.com/api"}` {
+		t.Errorf("params = %s", builds[0].Params)
+	}
+	with := cfg.WithBuilds(builds)
+	if with.Build("worker") == nil || len(cfg.Builds) != 0 || with.Name != "app" {
+		t.Error("WithBuilds must copy the config and leave the original alone")
+	}
+	for _, empty := range []string{"", "# nothing\n", "builds: []\n"} {
+		if got, err := cfg.ParseBuilds([]byte(empty)); err != nil || len(got) != 0 {
+			t.Errorf("%q: builds %v, error %v", empty, got, err)
+		}
+	}
+	for body, want := range map[string]string{
+		"name: x\n": "field name not found",
+		"builds:\n  - { name: a, module: m }\n  - { name: a, module: m }\n":       `duplicate build name "a"`,
+		"builds:\n  - { name: a }\n":                                              `"module" is required`,
+		"builds:\n  - { name: a, module: m, params: { x: \"${NOPE_UNSET}\" } }\n": "NOPE_UNSET",
+		"builds: [\n": "yaml",
+	} {
+		if _, err := cfg.ParseBuilds([]byte(body)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: error = %v, want %q", body, err, want)
+		}
 	}
 }
 

@@ -43,6 +43,7 @@ source:
   dir: ""                            # where the clone lives; default <state>/<name>/src
   ssh_key: ""                        # a private key for git over ssh
   timeout: 5m                        # for one git command
+  builds_file: ""                    # read "builds" from this file of the repository
 
 notify:
   enabled: true

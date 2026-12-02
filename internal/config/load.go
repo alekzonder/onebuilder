@@ -42,19 +42,53 @@ func Load(file string) (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", abs, err)
 	}
 	cfg.resolvePaths()
+	if cfg.Source.BuildsFile != "" && main.Builds != nil {
+		return nil, fmt.Errorf(`%s: "builds" cannot be set together with source.builds_file: the builds are read from %s in the repository`, abs, cfg.Source.BuildsFile)
+	}
+	builds, err := cfg.builds(main.Builds)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", abs, err)
+	}
+	cfg.Builds = builds
+	return cfg, nil
+}
+
+// builds resolves the builds as they are written in YAML.
+func (c *Config) builds(raws []rawBuild) ([]Build, error) {
+	var out []Build
 	seen := map[string]bool{}
-	for i := range main.Builds {
-		b, err := cfg.build(&main.Builds[i])
+	for i := range raws {
+		b, err := c.build(&raws[i])
 		if err != nil {
-			return nil, fmt.Errorf("%s: build #%d: %w", abs, i+1, err)
+			return nil, fmt.Errorf("build #%d: %w", i+1, err)
 		}
 		if seen[b.Name] {
-			return nil, fmt.Errorf("%s: duplicate build name %q", abs, b.Name)
+			return nil, fmt.Errorf("duplicate build name %q", b.Name)
 		}
 		seen[b.Name] = true
-		cfg.Builds = append(cfg.Builds, b)
+		out = append(out, b)
 	}
-	return cfg, nil
+	return out, nil
+}
+
+// ParseBuilds resolves the content of a builds file: a document whose only
+// key is "builds". The defaults of the config apply and ${VAR} is replaced,
+// as for builds written in the config itself.
+func (c *Config) ParseBuilds(data []byte) ([]Build, error) {
+	var doc struct {
+		Builds []rawBuild `yaml:"builds"`
+	}
+	if err := decodeStrict(data, &doc); err != nil {
+		return nil, err
+	}
+	return c.builds(doc.Builds)
+}
+
+// WithBuilds is a copy of the config with these builds.
+func (c *Config) WithBuilds(builds []Build) *Config {
+	cp := *c
+	cp.Builds = builds
+	return &cp
 }
 
 func decodeStrict(data []byte, out any) error {
@@ -93,6 +127,13 @@ func (c *Config) validate() error {
 		return fmt.Errorf("source.url: %w", err)
 	}
 	c.Source.URL = url
+	if c.Source.BuildsFile != "" {
+		file, err := cleanDir(c.Source.BuildsFile)
+		if err != nil || file == "." {
+			return fmt.Errorf("source.builds_file: %q must be the path of a file inside the repository, relative to its root", c.Source.BuildsFile)
+		}
+		c.Source.BuildsFile = file
+	}
 	switch {
 	case c.Source.Ref == "":
 		return errors.New("source.ref must not be empty")
@@ -208,12 +249,6 @@ func (b *Build) override(raw *rawBuild) error {
 	}
 	if err := plan.Validate(b.Ignore); err != nil {
 		return fmt.Errorf("ignore: %w", err)
-	}
-	if len(b.Watch) == 0 {
-		b.Watch = []string{"**"}
-		if dir != "." {
-			b.Watch = []string{dir + "/"}
-		}
 	}
 	return nil
 }

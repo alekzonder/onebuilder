@@ -26,6 +26,7 @@ source:
   dir: ""                           # where the clone lives; default <paths.state>/<name>/src
   ssh_key: ""                       # a key for git over ssh; empty: the user's own setup
   timeout: 5m
+  # builds_file: .onebuilder.yaml   # read "builds" from this file of the repository instead of this config
 
 notify:
   enabled: true

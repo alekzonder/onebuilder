@@ -65,6 +65,10 @@ type Source struct {
 	Dir     string   `yaml:"dir"`
 	SSHKey  string   `yaml:"ssh_key"`
 	Timeout Duration `yaml:"timeout"`
+	// BuildsFile is the path, relative to the root of the repository, of
+	// the file the builds are read from; empty: the builds are in the
+	// config itself.
+	BuildsFile string `yaml:"builds_file"`
 }
 
 // The events a config can notify about.
