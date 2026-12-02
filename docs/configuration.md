@@ -43,7 +43,8 @@ source:
   dir: ""                            # where the clone lives; default <state>/<name>/src
   ssh_key: ""                        # a private key for git over ssh
   timeout: 5m                        # for one git command
-  builds_file: ""                    # read "builds" from this file of the repository
+  builds_file: ""                    # read the builds from this file of the repository
+                                     # instead of "builds" below; see "Builds in the repository"
 
 notify:
   enabled: true
@@ -65,7 +66,7 @@ builds:
     module: docker          # REQUIRED. module name: [a-z0-9][a-z0-9_-]*
     enabled: true           # false: the build does not run, except with --build
     dir: services/api       # working directory of tests and build; default "."
-    watch: [services/api/, libs/common/]
+    watch: [services/api/, libs/common/]   # unset: build on every new commit
     ignore: ["**/*.md"]
     test: make test         # run by sh -c in dir; unset: no tests
     env:                    # added to the environment of the tests and of the module
@@ -80,7 +81,8 @@ builds:
 ```
 
 Only `name`, `source.url` and, for a build, `name` and `module` are
-required; the values above are the defaults for root. Sizes accept `B`,
+required; `builds` is written either here or, with `source.builds_file`, in
+the repository; the values above are the defaults for root. Sizes accept `B`,
 `KB`, `MB`, `GB`, `TB` (1024-based); durations accept `ms`, `s`, `m`, `h`,
 `d`, `w` and combinations such as `1h30m`. Timeouts must be positive,
 `fail_attempts` at least `1`.
@@ -126,6 +128,71 @@ large repository.
 
 `ref` is fetched on every run; the commit it names is what a run looks at.
 
+## Builds in the repository
+
+The builds can be kept in the repository they are built from, so that a new
+service and the build of it arrive with one commit. The config on the host
+names the file and holds everything else:
+
+```yaml
+# /etc/onebuilder/myapp.yaml
+name: myapp
+source:
+  url: git@github.com:me/myapp.git
+  builds_file: .onebuilder.yaml     # relative to the root of the repository
+defaults:
+  fail_attempts: 3
+```
+
+```yaml
+# .onebuilder.yaml in the repository
+builds:
+  - name: api
+    module: docker
+    dir: services/api
+    test: make test
+    params:
+      image: "${REGISTRY}/myapp/api"
+  - name: worker
+    module: docker
+    dir: services/worker
+    params:
+      image: "${REGISTRY}/myapp/worker"
+```
+
+- It is one or the other: a config with `source.builds_file` must not have
+  `builds` of its own.
+- The file has one key, `builds`, with builds written exactly as in a
+  config. Any other key is an error. An empty file or `builds: []` means
+  there is nothing to build.
+- `defaults` of the config apply to these builds, and `${VAR}` is replaced
+  from the environment onebuilder runs in.
+- On every run the file is read from the commit that was just fetched; it
+  is never read from an older commit. A build added to the file is built by
+  the next run (`no artifact yet`). A build removed from the file is not
+  looked at any more; its artifacts stay where they are.
+- When the file changed since a build's artifact was built, the build runs,
+  whatever its `watch` and `ignore` say: a change of the file rebuilds
+  every build of it once.
+
+Whoever can push to the repository decides what runs on the host: which
+module, which `test` command, which environment variables go into `params`.
+That was already so for the `test` command and the Dockerfile; give the
+build host only what such a build may use.
+
+**A file that cannot be used.** The file is missing in the commit, is not
+valid YAML, has an unknown key, names a module that is not installed, uses
+a `${VAR}` that is not set, or has `params` the module does not accept
+(checked for every enabled build, also when `--build` names one build).
+Then nothing of the config is built, the run reports
+`FAILED myapp  builds: .onebuilder.yaml at a1b2c3d: ...` and exits with `1`.
+You are notified once (`BUILDS FILE FAILED`) and once more when a commit
+fixes the file (`BUILDS FILE RECOVERED`).
+
+`onebuilder validate` does not fetch, so for such a config it checks only
+the config on the host. `onebuilder status` fetches and checks the builds
+too, without building anything.
+
 ## A build
 
 **`dir`** is where the `test` command and the module work, relative to the
@@ -144,10 +211,15 @@ is covered by `watch` and not by `ignore`:
 | `services/*/Dockerfile` | the Dockerfile of every service |
 | `**` | everything |
 
-Without `watch` a build watches its `dir`; with `dir: .` that is the whole
-repository. Shared code a build depends on must be listed:
-`watch: [services/api/, libs/common/]`. A change of the onebuilder config
-itself starts nothing; use `--build`.
+Without `watch` a build runs on every new commit, whatever it changed;
+`ignore` still applies, so `ignore: ["**/*.md"]` alone means "every commit
+that changes more than documentation". To build only when the build's own
+directory changes, say so: `watch: [services/api/]`, and list the shared
+code the build depends on: `watch: [services/api/, libs/common/]`. A change
+of the onebuilder config on the host starts nothing; use `--build` or
+`--rebuild`. A change of the
+[builds file in the repository](#builds-in-the-repository) starts every
+build of it.
 
 **`test`** is run by `sh -c` in `dir` after the checkout. A non-zero exit
 code or `test_timeout` fails the build before anything is built. Its

@@ -110,10 +110,13 @@ builds:
       image: registry.example.com/myapp/api
   - name: worker
     module: docker
-    dir: services/worker
+    dir: services/worker                   # no "watch": build on every new commit
     params:
       image: registry.example.com/myapp/worker
 ```
+
+The builds can also live in the repository itself, next to the code they
+build: see [Builds in the repository](/configuration#builds-in-the-repository).
 
 Check it. Nothing is fetched or built:
 
@@ -208,6 +211,7 @@ second run finds the config locked, prints `LOCKED` and exits with `0`.
 ```sh
 onebuilder status                       # what is published, what is waiting
 onebuilder --build myapp/api            # build one build now, whatever changed
+onebuilder --rebuild                    # build every enabled build now
 onebuilder --retry                      # try again what gave up
 onebuilder paths                        # where everything is
 tail /var/log/onebuilder/myapp/onebuilder.log

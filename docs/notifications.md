@@ -24,7 +24,7 @@ notify:
 ```
 
 `on: [failure]` keeps quiet about successful builds. Recoveries
-(`BUILD UNBLOCKED`, `SOURCE RECOVERED`) belong to `failure`: whoever heard
+(`BUILD UNBLOCKED`, `SOURCE RECOVERED`, `BUILDS FILE RECOVERED`) belong to `failure`: whoever heard
 about the problem hears that it is over.
 
 onebuilder must run as the same user as onenotify, or as one that can write
@@ -41,10 +41,12 @@ to its spool.
 | it can again | `ok` | `BUILD UNBLOCKED myapp/api` |
 | the repository cannot be fetched | `error` | `SOURCE FAILED myapp` |
 | it can again | `ok` | `SOURCE RECOVERED myapp` |
+| the builds file of the repository cannot be used | `error` | `BUILDS FILE FAILED myapp` |
+| it can again | `ok` | `BUILDS FILE RECOVERED myapp` |
 
 Attempts between the first failure and giving up are only in the log. With
 `fail_attempts: 1` there is one `BUILD FAILED` and no `BUILD GAVE UP`. A
-failure of a run asked for with `--retry` or `--build` after the build gave
+failure of a run asked for with `--retry`, `--build` or `--rebuild` after the build gave
 up is told about as `BUILD FAILED`.
 
 ### A published version
@@ -103,6 +105,29 @@ failed for: 1h 12m (since 2026-12-02 08:11:02 UTC)
 `SOURCE FAILED` carries `ref:` and `error:`, `SOURCE RECOVERED` the same
 `failed for:` line. The url of the repository is never part of a message:
 it may carry a token.
+
+### The builds file
+
+With [`source.builds_file`](/configuration#builds-in-the-repository):
+
+```
+[build-01] BUILDS FILE FAILED myapp
+
+file: .onebuilder.yaml
+revision: a1b2c3d
+error: build #2: "module" is required
+nothing is built until the file is fixed
+```
+
+```
+[build-01] BUILDS FILE RECOVERED myapp
+
+file: .onebuilder.yaml
+failed for: 1h 12m (since 2026-12-02 08:11:02 UTC)
+```
+
+The failure is told about once, also when later commits break the file in
+another way.
 
 ## Output of a failed stage
 

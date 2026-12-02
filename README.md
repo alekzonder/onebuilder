@@ -37,8 +37,9 @@ took: 2m 41s
 - **A build runs when its paths changed.** Every build lists the paths it is
   made of (`watch`, minus `ignore`). onebuilder compares the commit the last
   artifact was built from with the commit of the branch; a build runs only
-  when the difference touches its paths. Several builds can come from one
-  repository.
+  when the difference touches its paths; a build without `watch` runs on
+  every new commit. Several builds can come from one repository, and their
+  list can be kept in the repository itself (`source.builds_file`).
 - **The artifact is the state.** The version and the commit are stored in
   the artifact itself (labels of a docker image). The next version is the
   last one plus one. onebuilder's own directory holds a clone, a lock and a

@@ -7,7 +7,7 @@ title: Output and exit codes
 | Code | Meaning |
 |---|---|
 | `0` | everything was built, or there was nothing to do. A config another run is working on (`LOCKED`) is not an error |
-| `1` | at least one build failed, gave up or is blocked, or a repository cannot be fetched |
+| `1` | at least one build failed, gave up or is blocked, a repository cannot be fetched, or the builds file of a repository cannot be used |
 | `2` | onebuilder could not do its job: bad arguments, a config that cannot be loaded, a missing or incompatible module, params a module does not accept, an interrupted run. The reason is on stderr |
 
 When one config of several cannot be used, the others still run and the
@@ -42,6 +42,7 @@ FAILED   gone              source: git fetch: ... Could not resolve host
 | `WOULD BUILD` | with `--dry-run`: the next run builds it | the version it would get, why |
 | `LOCKED` | the config is being worked on by another run | |
 | `FAILED <config>` with `source:` | the repository cannot be fetched | the error of git |
+| `FAILED <config>` with `builds:` | the [builds file of the repository](/configuration#builds-in-the-repository) cannot be used; nothing of the config is built | the file, the commit and the error |
 
 A build skipped because an earlier run already found nothing to do at this
 commit shows no version (`nothing to do at a1b2c3d`): its module is not
@@ -82,6 +83,7 @@ asked. `onebuilder status` always asks.
 | `locked` | `true` when another run was in progress; nothing else is set then |
 | `revision` | the commit of `source.ref` |
 | `source_error` | why the repository could not be fetched; `builds` is empty then |
+| `builds_error` | why the builds file of the repository (`source.builds_file`) could not be used at `revision`; `builds` is empty then |
 | `builds` | one object per build that was looked at |
 
 | Key of a build | |
@@ -111,7 +113,8 @@ myapp  main at b2c3d4e
 It fetches and asks the modules like a run, but builds nothing, changes no
 state and notifies nobody. `-o json` gives the document above with the
 statuses `would_build`, `skipped`, `gave_up`, `blocked`. The exit code is
-`1` when a build gave up or is blocked or a repository cannot be fetched.
+`1` when a build gave up or is blocked, a repository cannot be fetched or
+its builds file cannot be used (`myapp  builds file failed: ...`).
 
 ## Logs
 
@@ -122,7 +125,8 @@ statuses `would_build`, `skipped`, `gave_up`, `blocked`. The exit code is
 
 Warnings and errors are also printed on stderr, so cron mails them and
 systemd puts them into the journal. A state that lasts (a build that gave
-up or is blocked, a repository that cannot be fetched) is an error on the
+up or is blocked, a repository that cannot be fetched, a builds file that
+cannot be used) is an error on the
 run it starts and an `info` line on the runs after it. `--log-level debug` prints the whole
 log on stderr as well.
 

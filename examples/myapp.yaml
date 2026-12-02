@@ -48,7 +48,7 @@ builds:
     module: docker          # required
     enabled: true
     dir: services/api       # where tests and the build run, from the repository root
-    watch: [services/api/, libs/common/]   # build when a change touches these; default: dir
+    watch: [services/api/, libs/common/]   # build when a change touches these; unset: on every new commit
     ignore: ["**/*.md"]
     test: make test         # run by sh -c in dir before the build; unset: no tests
     env:                    # added to the environment of the tests and of the module
