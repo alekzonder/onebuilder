@@ -216,7 +216,7 @@ func one(t *testing.T, res *ConfigResult, build string) BuildResult {
 	return BuildResult{}
 }
 
-func api() spec { return spec{name: "api", dir: "services/api"} }
+func api() spec { return spec{name: "api", dir: "services/api", yaml: "watch: [services/api/]"} }
 
 func TestRunFirstBuild(t *testing.T) {
 	e := newEnv(t, api())

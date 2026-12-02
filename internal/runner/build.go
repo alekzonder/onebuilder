@@ -220,7 +220,7 @@ func (j *job) decide(ctx context.Context) (bool, error) {
 	d, err := plan.Decide(j.art, x.rev,
 		func(rev string) bool { return x.repo.HasCommit(ctx, rev) },
 		func(from string) ([]string, error) { return x.repo.Changed(ctx, from, x.rev) },
-		j.b.Watch, j.b.Ignore)
+		j.b.Watch, j.b.Ignore, x.cfg.Source.BuildsFile)
 	if ctx.Err() != nil {
 		return true, ctx.Err()
 	}

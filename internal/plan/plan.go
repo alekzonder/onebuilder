@@ -61,8 +61,9 @@ type Decision struct {
 //
 // hasCommit reports whether the clone has a commit; changed lists the paths
 // that differ between a commit and rev. An error of changed is returned: a
-// diff that failed must not pass for "nothing changed".
-func Decide(art *module.Artifact, rev string, hasCommit func(string) bool, changed func(from string) ([]string, error), watch, ignore []string) (Decision, error) {
+// diff that failed must not pass for "nothing changed". A change of the
+// path always, when it is not empty, counts whatever watch and ignore say.
+func Decide(art *module.Artifact, rev string, hasCommit func(string) bool, changed func(from string) ([]string, error), watch, ignore []string, always string) (Decision, error) {
 	switch {
 	case art == nil:
 		return Decision{Build: true, Reason: "no artifact yet"}, nil
@@ -80,7 +81,7 @@ func Decide(art *module.Artifact, rev string, hasCommit func(string) bool, chang
 	var first string
 	count := 0
 	for _, f := range files {
-		if !Match(watch, ignore, f) {
+		if (always == "" || f != always) && !Match(watch, ignore, f) {
 			continue
 		}
 		if count == 0 {

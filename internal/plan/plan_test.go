@@ -41,7 +41,9 @@ func TestMatch(t *testing.T) {
 		{[]string{"**"}, []string{"docs/"}, "docs/a/b.txt", false},
 		{[]string{"**"}, []string{"docs"}, "docs/a/b.txt", false},
 		{[]string{"a/", "b/"}, nil, "b/x", true},
-		{nil, nil, "x", false},
+		{nil, nil, "a/b.go", true},
+		{nil, []string{"**/*.md"}, "README.md", false},
+		{nil, []string{"**/*.md"}, "main.go", true},
 	}
 	for _, c := range cases {
 		if got := Match(c.watch, c.ignore, c.path); got != c.want {
@@ -116,7 +118,7 @@ var watchAPI = []string{"services/api/"}
 
 func decide(t *testing.T, art *module.Artifact, hasCommit func(string) bool, changed func(string) ([]string, error), ignore []string) Decision {
 	t.Helper()
-	d, err := Decide(art, revB, hasCommit, changed, watchAPI, ignore)
+	d, err := Decide(art, revB, hasCommit, changed, watchAPI, ignore, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +181,36 @@ func TestDecideOnlyIgnoredChanged(t *testing.T) {
 func TestDecideDiffError(t *testing.T) {
 	art := &module.Artifact{Version: "3", Revision: revA}
 	changed := func(string) ([]string, error) { return nil, errors.New("git diff: boom") }
-	if _, err := Decide(art, revB, has(revA), changed, watchAPI, nil); err == nil {
+	if _, err := Decide(art, revB, has(revA), changed, watchAPI, nil, ""); err == nil {
 		t.Fatal("a failed diff must not pass for \"nothing changed\"")
+	}
+}
+
+func TestDecideAlwaysPath(t *testing.T) {
+	art := &module.Artifact{Version: "3", Revision: revA}
+	ignore := []string{"**/*.yaml"}
+	d, err := Decide(art, revB, has(revA), files("docs/x", ".onebuilder.yaml"), watchAPI, ignore, ".onebuilder.yaml")
+	if err != nil || !d.Build || d.Reason != "changed: .onebuilder.yaml" {
+		t.Fatalf("%+v, %v", d, err)
+	}
+	d, err = Decide(art, revB, has(revA), files("docs/x", ".onebuilder.yaml"), watchAPI, ignore, "")
+	if err != nil || d.Build {
+		t.Fatalf("without the path: %+v, %v", d, err)
+	}
+	d, err = Decide(art, revB, has(revA), files("docs/x"), watchAPI, ignore, ".onebuilder.yaml")
+	if err != nil || d.Build {
+		t.Fatalf("the path did not change: %+v, %v", d, err)
+	}
+}
+
+func TestDecideWithoutWatch(t *testing.T) {
+	art := &module.Artifact{Version: "3", Revision: revA}
+	d, err := Decide(art, revB, has(revA), files("README.md"), nil, nil, "")
+	if err != nil || !d.Build {
+		t.Fatalf("%+v, %v", d, err)
+	}
+	d, err = Decide(art, revB, has(revA), files("README.md"), nil, []string{"**/*.md"}, "")
+	if err != nil || d.Build {
+		t.Fatalf("only ignored paths changed: %+v, %v", d, err)
 	}
 }

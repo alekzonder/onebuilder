@@ -83,7 +83,7 @@ func matchAny(patterns []string, file string) bool {
 }
 
 // Match reports whether a changed path matters to a build: it is covered by
-// watch and not by ignore.
+// watch and not by ignore. Without watch every path is covered.
 func Match(watch, ignore []string, file string) bool {
-	return matchAny(watch, file) && !matchAny(ignore, file)
+	return (len(watch) == 0 || matchAny(watch, file)) && !matchAny(ignore, file)
 }

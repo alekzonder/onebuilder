@@ -33,6 +33,7 @@ builds:
   - name: app
     module: command
     dir: services/api
+    watch: [services/api/]
     test: test -f main.go
     env: { OUT: %q }
     params:
