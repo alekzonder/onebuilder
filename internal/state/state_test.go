@@ -178,3 +178,25 @@ func TestBuildNamedLikeSourceDoesNotCollide(t *testing.T) {
 		t.Fatal("the source file is not a build's failure")
 	}
 }
+
+func TestBuildsFailedFirstOnce(t *testing.T) {
+	s := &Store{Dir: t.TempDir()}
+	if _, err := s.SetSourceFailed("no route", now); err != nil {
+		t.Fatal(err)
+	}
+	if s.BuildsFailed() != nil {
+		t.Fatal("not failed yet: the source failure is another thing")
+	}
+	first, _ := s.SetBuildsFailed("bad yaml", now)
+	again, _ := s.SetBuildsFailed("worse yaml", now.Add(time.Minute))
+	if !first || again {
+		t.Fatalf("first %v again %v", first, again)
+	}
+	was, err := s.ClearBuildsFailed()
+	if err != nil || was == nil || !was.Since.Equal(now) || was.Error != "bad yaml" {
+		t.Fatalf("was %+v err %v", was, err)
+	}
+	if s.BuildsFailed() != nil || s.SourceFailed() == nil || s.Failure("_builds") != nil {
+		t.Fatal("cleared, and only that")
+	}
+}

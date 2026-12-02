@@ -139,6 +139,21 @@ func SourceRecovered(cfg string, since, now time.Time) Message {
 	return Message{Level: LevelOK, Title: "SOURCE RECOVERED " + cfg, Text: failedFor(since, now)}
 }
 
+// BuildsFileFailed tells that the builds file of the repository cannot be
+// used, so nothing of the config is built.
+func BuildsFileFailed(cfg, file, rev, errText string) Message {
+	return Message{
+		Level: LevelError,
+		Title: "BUILDS FILE FAILED " + cfg,
+		Text:  "file: " + file + "\nrevision: " + short(rev) + "\nerror: " + oneLine(errText) + "\nnothing is built until the file is fixed",
+	}
+}
+
+// BuildsFileRecovered tells that the builds file can be used again.
+func BuildsFileRecovered(cfg, file string, since, now time.Time) Message {
+	return Message{Level: LevelOK, Title: "BUILDS FILE RECOVERED " + cfg, Text: "file: " + file + "\n" + failedFor(since, now)}
+}
+
 // Took prints a duration for a person: seconds under a minute, minutes and
 // seconds under an hour, otherwise the days, hours and minutes that are not
 // zero.

@@ -57,7 +57,10 @@ type ConfigResult struct {
 	Locked   bool   `json:"locked,omitempty"`
 	Revision string `json:"revision,omitempty"`
 	// SourceError means the repository could not be fetched.
-	SourceError string        `json:"source_error,omitempty"`
+	SourceError string `json:"source_error,omitempty"`
+	// BuildsError means the builds file of the repository could not be
+	// used at Revision: nothing was built.
+	BuildsError string        `json:"builds_error,omitempty"`
 	Builds      []BuildResult `json:"builds"`
 }
 
@@ -75,13 +78,21 @@ type Options struct {
 	NoCache bool
 	// Wait is how long to wait for the lock.
 	Wait time.Duration
+	// Rebuild runs every enabled build without the checks that would
+	// skip it.
+	Rebuild bool
 }
 
-func (o Options) forced(build string) bool {
+// forced says by which flag the build runs without the checks that would
+// skip it, or "".
+func (o Options) forced(build string) string {
 	for _, name := range o.Only {
 		if name == build {
-			return true
+			return "--build"
 		}
 	}
-	return false
+	if o.Rebuild {
+		return "--rebuild"
+	}
+	return ""
 }

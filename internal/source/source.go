@@ -179,6 +179,29 @@ func (r *Repo) Changed(ctx context.Context, from, to string) ([]string, error) {
 	return files, nil
 }
 
+// ErrNoFile says that a commit has no such file.
+var ErrNoFile = errors.New("no such file in the commit")
+
+// File is the content of a file as it is in the commit; path is relative
+// to the root of the repository. The working tree is not touched.
+func (r *Repo) File(ctx context.Context, rev, path string) ([]byte, error) {
+	if !revRE.MatchString(rev) {
+		return nil, fmt.Errorf("git show: %q is not a commit id", rev)
+	}
+	kind, err := r.git(ctx, r.Dir, "cat-file", "-t", rev+":"+path)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil || kind != "blob" {
+		return nil, fmt.Errorf("%s: %w", path, ErrNoFile)
+	}
+	out, err := r.git(ctx, r.Dir, "cat-file", "blob", rev+":"+path)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(out), nil
+}
+
 // Checkout puts exactly the commit into the working tree: local changes,
 // untracked and ignored files are removed.
 func (r *Repo) Checkout(ctx context.Context, rev string) error {

@@ -56,11 +56,13 @@ func (t *tailBuffer) String() string {
 
 // job is one build going through its stages.
 type job struct {
-	x      *run
-	b      *config.Build
-	info   *modules.Info
-	res    *BuildResult
-	forced bool
+	x    *run
+	b    *config.Build
+	info *modules.Info
+	res  *BuildResult
+	// forced is the flag that makes the build run whatever the checks
+	// say, or "".
+	forced string
 	// art is the artifact published before this run, or nil.
 	art *module.Artifact
 	// version is the version this run builds.
@@ -140,7 +142,7 @@ func (j *job) currentVersion() string {
 // precheck skips a build without asking its module: nothing to do at this
 // commit, or the commit failed too often.
 func (j *job) precheck() (bool, error) {
-	if j.forced {
+	if j.forced != "" {
 		return false, nil
 	}
 	rev := j.x.rev
@@ -213,8 +215,8 @@ func (j *job) current(ctx context.Context) (bool, error) {
 // decide compares the artifact with the commit.
 func (j *job) decide(ctx context.Context) (bool, error) {
 	x := j.x
-	if j.forced {
-		j.res.Reason = "forced by --build"
+	if j.forced != "" {
+		j.res.Reason = "forced by " + j.forced
 		return false, nil
 	}
 	d, err := plan.Decide(j.art, x.rev,

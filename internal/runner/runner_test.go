@@ -54,6 +54,7 @@ type env struct {
 	log    bytes.Buffer
 	now    time.Time
 	direct bool // true: leave Runner.Notify nil, so onenotify is called
+	inRepo bool // true: the builds are in buildsFile of the repository
 }
 
 func newEnv(t *testing.T, specs ...spec) *env {
@@ -128,10 +129,31 @@ func (e *env) stateDir() string { return filepath.Join(e.root, "state", "app") }
 func (e *env) config() *config.Config {
 	e.t.Helper()
 	var b strings.Builder
-	fmt.Fprintf(&b, "name: app\nsource: { url: %q }\n", e.url)
+	fmt.Fprintf(&b, "name: app\nsource: { url: %q", e.url)
+	if e.inRepo {
+		fmt.Fprintf(&b, ", builds_file: %s", buildsFile)
+	}
+	b.WriteString(" }\n")
 	fmt.Fprintf(&b, "paths: { modules: %q, state: %q }\nlog: { dir: %q }\n", modDir, filepath.Join(e.root, "state"), filepath.Join(e.root, "log"))
 	b.WriteString(e.notify)
 	b.WriteString(e.extra)
+	if !e.inRepo {
+		b.WriteString(e.buildsYAML())
+	}
+	file := filepath.Join(e.root, "app.yaml")
+	if err := os.WriteFile(file, []byte(b.String()), 0o600); err != nil {
+		e.t.Fatal(err)
+	}
+	cfg, err := config.Load(file)
+	if err != nil {
+		e.t.Fatalf("%v\n%s", err, b.String())
+	}
+	return cfg
+}
+
+// buildsYAML is the "builds" key made of the specs.
+func (e *env) buildsYAML() string {
+	var b strings.Builder
 	b.WriteString("builds:\n")
 	for _, s := range e.specs {
 		fmt.Fprintf(&b, "  - name: %s\n    module: fake\n", s.name)
@@ -153,15 +175,7 @@ func (e *env) config() *config.Config {
 			fmt.Fprintf(&b, "      %s: %q\n", k, s.params[k])
 		}
 	}
-	file := filepath.Join(e.root, "app.yaml")
-	if err := os.WriteFile(file, []byte(b.String()), 0o600); err != nil {
-		e.t.Fatal(err)
-	}
-	cfg, err := config.Load(file)
-	if err != nil {
-		e.t.Fatalf("%v\n%s", err, b.String())
-	}
-	return cfg
+	return b.String()
 }
 
 func (e *env) runner() *Runner {

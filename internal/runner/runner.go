@@ -107,16 +107,20 @@ func LoadModules(ctx context.Context, cfg *config.Config, builds []*config.Build
 }
 
 // Run does one run of the config. An error means onebuilder could not do
-// its job; failed builds and an unreachable repository are in the result.
+// its job; failed builds, an unreachable repository and a builds file that
+// cannot be used are in the result.
 func (r *Runner) Run(ctx context.Context, cfg *config.Config, o Options) (*ConfigResult, error) {
 	res := &ConfigResult{Config: cfg.Name, Builds: []BuildResult{}}
-	builds, err := targets(cfg, o)
-	if err != nil {
-		return nil, err
-	}
-	mods, err := LoadModules(ctx, cfg, builds)
-	if err != nil {
-		return nil, err
+	x := &run{r: r, cfg: cfg, opts: o}
+	inRepo := cfg.Source.BuildsFile != ""
+	var builds []*config.Build
+	if !inRepo {
+		// The builds are known: what is wrong with them is told before
+		// anything is locked or fetched.
+		var err error
+		if builds, err = x.prepare(ctx); err != nil {
+			return nil, err
+		}
 	}
 	unlock, err := state.Lock(ctx, cfg.StateDir(), o.Wait)
 	if errors.Is(err, state.ErrLocked) {
@@ -129,16 +133,18 @@ func (r *Runner) Run(ctx context.Context, cfg *config.Config, o Options) (*Confi
 	}
 	defer unlock()
 
-	x := &run{
-		r: r, cfg: cfg, opts: o, mods: mods,
-		store: &state.Store{Dir: cfg.StateDir()},
-		repo: &source.Repo{
-			URL: cfg.Source.URL, Ref: cfg.Source.Ref, Dir: cfg.SourceDir(),
-			SSHKey: cfg.Source.SSHKey, Timeout: time.Duration(cfg.Source.Timeout),
-		},
+	x.store = &state.Store{Dir: cfg.StateDir()}
+	x.repo = &source.Repo{
+		URL: cfg.Source.URL, Ref: cfg.Source.Ref, Dir: cfg.SourceDir(),
+		SSHKey: cfg.Source.SSHKey, Timeout: time.Duration(cfg.Source.Timeout),
 	}
 	if err := x.sync(ctx, res); err != nil || res.SourceError != "" {
 		return res, err
+	}
+	if inRepo {
+		if builds, err = x.repoBuilds(ctx, res); err != nil || res.BuildsError != "" {
+			return res, err
+		}
 	}
 	for _, b := range builds {
 		result, err := x.build(ctx, b)
@@ -149,6 +155,17 @@ func (r *Runner) Run(ctx context.Context, cfg *config.Config, o Options) (*Confi
 		res.Builds = append(res.Builds, *result)
 	}
 	return res, nil
+}
+
+// prepare picks the builds of the run among the builds of x.cfg and finds
+// their modules.
+func (x *run) prepare(ctx context.Context) ([]*config.Build, error) {
+	builds, err := targets(x.cfg, x.opts)
+	if err != nil {
+		return nil, err
+	}
+	x.mods, err = LoadModules(ctx, x.cfg, builds)
+	return builds, err
 }
 
 // sync fetches the repository. A failure is told about once, and once more

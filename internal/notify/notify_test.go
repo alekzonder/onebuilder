@@ -98,6 +98,10 @@ func TestOtherMessages(t *testing.T) {
 			"ref: main\nerror: git fetch: no route to host"},
 		{SourceRecovered("myapp", since, later), "ok", "SOURCE RECOVERED myapp",
 			"failed for: 1h 12m (since 2026-12-02 08:11:02 UTC)"},
+		{BuildsFileFailed("myapp", ".onebuilder.yaml", "0123456789abcdef", "yaml: line 3:\n  did not find expected key"), "error", "BUILDS FILE FAILED myapp",
+			"file: .onebuilder.yaml\nrevision: 0123456\nerror: yaml: line 3: did not find expected key\nnothing is built until the file is fixed"},
+		{BuildsFileRecovered("myapp", ".onebuilder.yaml", since, later), "ok", "BUILDS FILE RECOVERED myapp",
+			"file: .onebuilder.yaml\nfailed for: 1h 12m (since 2026-12-02 08:11:02 UTC)"},
 	}
 	for _, c := range cases {
 		if c.m.Level != c.level || c.m.Title != c.title || c.m.Text != c.text {

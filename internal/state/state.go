@@ -34,6 +34,9 @@ type Since struct {
 // sourceFile is not a valid build name, so it cannot collide with one.
 const sourceFile = "_source.json"
 
+// buildsFile is not a valid build name either.
+const buildsFile = "_builds.json"
+
 func (s *Store) path(kind, name string) string { return filepath.Join(s.Dir, kind, name) }
 
 func (s *Store) write(kind, name string, data []byte) error {
@@ -149,3 +152,16 @@ func (s *Store) SetSourceFailed(msg string, now time.Time) (first bool, err erro
 
 // ClearSourceFailed forgets the failure and returns what was remembered, or nil.
 func (s *Store) ClearSourceFailed() (*Since, error) { return s.clearSince("failed", sourceFile) }
+
+// BuildsFailed says since when the builds file of the repository cannot be
+// used.
+func (s *Store) BuildsFailed() *Since { return s.since("failed", buildsFile) }
+
+// SetBuildsFailed remembers that the builds file cannot be used; first is
+// true the first time.
+func (s *Store) SetBuildsFailed(msg string, now time.Time) (first bool, err error) {
+	return s.setSince("failed", buildsFile, msg, now)
+}
+
+// ClearBuildsFailed forgets the failure and returns what was remembered, or nil.
+func (s *Store) ClearBuildsFailed() (*Since, error) { return s.clearSince("failed", buildsFile) }

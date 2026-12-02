@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -317,5 +318,32 @@ func TestGitTimeoutWithHangingChild(t *testing.T) {
 	}
 	if took := time.Since(start); took > 5*time.Second {
 		t.Fatalf("the timeout did not bound git: %s", took)
+	}
+}
+
+func TestFileOfCommit(t *testing.T) {
+	u := newUpstream(t)
+	first := u.commit("one", map[string]string{".onebuilder.yaml": "builds: []\n", "services/api/main.go": "1"})
+	second := u.commit("two", map[string]string{".onebuilder.yaml": "builds:\n  - name: api\n"})
+	r := u.repo()
+	if _, err := r.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for rev, want := range map[string]string{first: "builds: []", second: "builds:\n  - name: api"} {
+		got, err := r.File(ctx, rev, ".onebuilder.yaml")
+		if err != nil || string(got) != want {
+			t.Fatalf("%s: %q, %v", rev, got, err)
+		}
+	}
+	for _, path := range []string{"nope.yaml", "services/api", "services"} {
+		if _, err := r.File(ctx, second, path); !errors.Is(err, ErrNoFile) {
+			t.Errorf("%s: error = %v, want ErrNoFile", path, err)
+		}
+	}
+	if _, err := r.File(ctx, "HEAD", ".onebuilder.yaml"); err == nil {
+		t.Error("a revision that is not a commit id must be refused")
+	}
+	if _, err := os.Stat(filepath.Join(r.Dir, ".onebuilder.yaml")); err == nil {
+		t.Error("reading a file must not check anything out")
 	}
 }
