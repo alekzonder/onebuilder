@@ -78,7 +78,7 @@ func TestGaveUpText(t *testing.T) {
 	if m.Level != "error" || m.Title != "BUILD GAVE UP myapp/api" {
 		t.Fatalf("level %q title %q", m.Level, m.Title)
 	}
-	if !strings.Contains(m.Text, "attempt: 3 of 3\n") || !strings.HasSuffix(m.Text, "\nnot retried until a new commit, --retry or --build") {
+	if !strings.Contains(m.Text, "attempt: 3 of 3\n") || !strings.HasSuffix(m.Text, "\nnot retried until a new commit, --retry, --build or --rebuild") {
 		t.Fatalf("text:\n%s", m.Text)
 	}
 }

@@ -81,6 +81,12 @@ func (c *Config) ParseBuilds(data []byte) ([]Build, error) {
 	if err := decodeStrict(data, &doc); err != nil {
 		return nil, err
 	}
+	// A second document would be left unread without a word.
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	var first, second yaml.Node
+	if dec.Decode(&first) == nil && dec.Decode(&second) == nil {
+		return nil, errors.New(`the file has more than one YAML document (a "---" line); write one`)
+	}
 	return c.builds(doc.Builds)
 }
 
@@ -97,12 +103,16 @@ func decodeStrict(data []byte, out any) error {
 	if err := dec.Decode(out); err != nil && !errors.Is(err, io.EOF) {
 		// yaml names the Go type the key was not found in; that says
 		// nothing to a user.
-		return errors.New(inType.ReplaceAllString(err.Error(), "field $1 not found"))
+		text := inType.ReplaceAllString(err.Error(), "field $1 not found")
+		return errors.New(intoType.ReplaceAllString(text, ""))
 	}
 	return nil
 }
 
-var inType = regexp.MustCompile(`field (\S+) not found in type [^\n]*`)
+var (
+	inType   = regexp.MustCompile(`field (\S+) not found in type [^\n]*`)
+	intoType = regexp.MustCompile(` into (struct \{[^\n]*|\S*config\.\S+)`)
+)
 
 func (c *Config) validate() error {
 	switch {

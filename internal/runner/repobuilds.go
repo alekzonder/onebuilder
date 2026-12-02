@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/alekzonder/onebuilder/internal/config"
 	"github.com/alekzonder/onebuilder/internal/notify"
@@ -29,6 +30,9 @@ func (x *run) repoBuilds(ctx context.Context, res *ConfigResult) ([]*config.Buil
 		// file is not to blame.
 		return nil, fmt.Errorf("%w (builds are read from %s at %s)", err, file, source.Short(x.rev))
 	}
+	if err := x.loadDisabled(ctx, builds); err != nil {
+		return nil, fmt.Errorf("%s at %s: %w", file, source.Short(x.rev), err)
+	}
 	if x.opts.DryRun {
 		return builds, nil
 	}
@@ -42,9 +46,29 @@ func (x *run) repoBuilds(ctx context.Context, res *ConfigResult) ([]*config.Buil
 	return builds, nil
 }
 
+// loadDisabled finds the modules of the disabled builds that --build asks
+// for. What is wrong with such a build stops this run and nothing else:
+// the runs without --build do not look at it, so the file is not broken.
+func (x *run) loadDisabled(ctx context.Context, builds []*config.Build) error {
+	var disabled []*config.Build
+	for _, b := range builds {
+		if !b.Enabled {
+			disabled = append(disabled, b)
+		}
+	}
+	mods, err := LoadModules(ctx, x.cfg, disabled)
+	if err != nil {
+		return err
+	}
+	for name, info := range mods {
+		x.mods[name] = info
+	}
+	return nil
+}
+
 // readBuilds gives the config with the builds of the fetched commit and
-// finds their modules. Every enabled build and every build named by --build
-// is checked, whatever this run builds: the file is either good or not.
+// finds their modules. Every enabled build is checked, whatever this run
+// builds: the file is either good or not.
 func (x *run) readBuilds(ctx context.Context) (*config.Config, error) {
 	data, err := x.repo.File(ctx, x.rev, x.cfg.Source.BuildsFile)
 	if errors.Is(err, source.ErrNoFile) {
@@ -60,7 +84,7 @@ func (x *run) readBuilds(ctx context.Context) (*config.Config, error) {
 	cfg := x.cfg.WithBuilds(builds)
 	var check []*config.Build
 	for i := range cfg.Builds {
-		if b := &cfg.Builds[i]; b.Enabled || x.opts.forced(b.Name) == "--build" {
+		if b := &cfg.Builds[i]; b.Enabled {
 			check = append(check, b)
 		}
 	}
@@ -74,7 +98,8 @@ func (x *run) readBuilds(ctx context.Context) (*config.Config, error) {
 // once, and once more when the file can be used again.
 func (x *run) buildsFailed(ctx context.Context, res *ConfigResult, cause error) error {
 	file := x.cfg.Source.BuildsFile
-	res.BuildsError = fmt.Sprintf("%s at %s: %s", file, source.Short(x.rev), cause.Error())
+	// yaml reports in several lines.
+	res.BuildsError = fmt.Sprintf("%s at %s: %s", file, source.Short(x.rev), strings.Join(strings.Fields(cause.Error()), " "))
 	// Loud on the run the trouble starts, quiet while it lasts.
 	logf := x.r.Log.Error
 	if x.store.BuildsFailed() != nil {

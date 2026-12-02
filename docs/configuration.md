@@ -183,7 +183,10 @@ build host only what such a build may use.
 **A file that cannot be used.** The file is missing in the commit, is not
 valid YAML, has an unknown key, names a module that is not installed, uses
 a `${VAR}` that is not set, or has `params` the module does not accept
-(checked for every enabled build, also when `--build` names one build).
+(checked for every enabled build, also when `--build` names one build;
+a disabled build is checked only by the run whose `--build` names it, and
+what is wrong with it, like a name the file does not have, ends that run
+with exit code `2`).
 Then nothing of the config is built, the run reports
 `FAILED myapp  builds: .onebuilder.yaml at a1b2c3d: ...` and exits with `1`.
 You are notified once (`BUILDS FILE FAILED`) and once more when a commit

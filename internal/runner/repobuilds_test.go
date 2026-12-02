@@ -108,9 +108,11 @@ func TestRepoBuildsBrokenFile(t *testing.T) {
 		body func(e *env) string
 		want string
 	}{
-		"yaml":   {func(*env) string { return "builds: [\n" }, "yaml"},
-		"key":    {func(*env) string { return "name: other\n" }, "field name not found"},
-		"module": {func(*env) string { return "builds:\n  - { name: api, module: absent }\n" }, "module is not installed"},
+		"yaml":      {func(*env) string { return "builds: [\n" }, "yaml"},
+		"two keys":  {func(*env) string { return "name: other\nlog: {}\n" }, "field name not found line 2: field log not found"},
+		"documents": {func(e *env) string { return "---\n# header\n---\n" + e.buildsYAML() }, "more than one YAML document"},
+		"key":       {func(*env) string { return "name: other\n" }, "field name not found"},
+		"module":    {func(*env) string { return "builds:\n  - { name: api, module: absent }\n" }, "module is not installed"},
 		"unset": {func(*env) string {
 			return "builds:\n  - { name: api, module: fake, env: { A: \"${ONEBUILDER_TEST_UNSET}\" } }\n"
 		}, "ONEBUILDER_TEST_UNSET"},
@@ -223,9 +225,16 @@ func TestRepoBuildsDisabledBuild(t *testing.T) {
 	if res.BuildsError != "" || len(res.Builds) != 1 {
 		t.Fatalf("%+v", res)
 	}
-	if res = e.run(Options{Only: []string{"old"}}); !strings.Contains(res.BuildsError, "module is not installed") {
+	// Its trouble is the trouble of the run that asks for it, not of the
+	// file: the runs without --build go on, and nobody is told twice.
+	_, err := e.runErr(Options{Only: []string{"old"}})
+	if err == nil || !strings.Contains(err.Error(), "module is not installed") || !strings.Contains(err.Error(), buildsFile+" at ") {
+		t.Fatalf("err = %v", err)
+	}
+	if res = e.run(Options{}); res.BuildsError != "" {
 		t.Fatalf("%+v", res)
 	}
+	e.wantTitles("BUILT app/api 1")
 }
 
 // What a removed build left in the state directory harms nobody.

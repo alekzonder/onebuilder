@@ -188,11 +188,13 @@ func (r *Repo) File(ctx context.Context, rev, path string) ([]byte, error) {
 	if !revRE.MatchString(rev) {
 		return nil, fmt.Errorf("git show: %q is not a commit id", rev)
 	}
-	kind, err := r.git(ctx, r.Dir, "cat-file", "-t", rev+":"+path)
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
+	// ls-tree fails only when git itself does: a path the commit does
+	// not have gives no entry.
+	entry, err := r.git(ctx, r.Dir, "ls-tree", rev, "--", path)
+	if err != nil {
+		return nil, err
 	}
-	if err != nil || kind != "blob" {
+	if fields := strings.Fields(entry); len(fields) < 2 || fields[1] != "blob" {
 		return nil, fmt.Errorf("%s: %w", path, ErrNoFile)
 	}
 	out, err := r.git(ctx, r.Dir, "cat-file", "blob", rev+":"+path)

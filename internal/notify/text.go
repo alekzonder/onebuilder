@@ -106,7 +106,7 @@ func Failed(i BuildInfo) Message {
 // GaveUp tells that a build failed for the last time at this commit.
 func GaveUp(i BuildInfo) Message {
 	lines := withOutput(failureLines(i), i.Output)
-	lines = append(lines, "not retried until a new commit, --retry or --build")
+	lines = append(lines, "not retried until a new commit, --retry, --build or --rebuild")
 	return Message{Level: LevelError, Title: "BUILD GAVE UP " + i.name(), Text: strings.Join(lines, "\n")}
 }
 

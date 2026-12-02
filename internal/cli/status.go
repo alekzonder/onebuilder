@@ -95,10 +95,10 @@ func (a *app) printStatus(refs map[string]string, results []*runner.ConfigResult
 			fmt.Fprintf(a.stdout, "%s  locked: another run is in progress\n", c.Config)
 			continue
 		case c.SourceError != "":
-			fmt.Fprintf(a.stdout, "%s  source failed: %s\n", c.Config, c.SourceError)
+			fmt.Fprintf(a.stdout, "%s  source failed: %s\n", c.Config, output.Printable(c.SourceError))
 			continue
 		case c.BuildsError != "":
-			fmt.Fprintf(a.stdout, "%s  builds file failed: %s\n", c.Config, c.BuildsError)
+			fmt.Fprintf(a.stdout, "%s  builds file failed: %s\n", c.Config, output.Printable(c.BuildsError))
 			continue
 		}
 		fmt.Fprintf(a.stdout, "%s  %s at %s\n", c.Config, refs[c.Config], source.Short(c.Revision))

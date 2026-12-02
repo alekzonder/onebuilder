@@ -152,12 +152,12 @@ func Write(w io.Writer, format string, results []*runner.ConfigResult) error {
 		wl, wn, wv = max(wl, len(r.label)), max(wn, len(r.name)), max(wv, len(r.version))
 	}
 	for _, r := range all {
-		line := fmt.Sprintf("%-*s  %-*s  %-*s  %s", wl, r.label, wn, r.name, wv, r.version, printable(r.detail))
+		line := fmt.Sprintf("%-*s  %-*s  %-*s  %s", wl, r.label, wn, r.name, wv, r.version, Printable(r.detail))
 		if _, err := fmt.Fprintln(w, strings.TrimRight(line, " ")); err != nil {
 			return err
 		}
 		for _, u := range r.under {
-			if _, err := fmt.Fprintf(w, "%s%s\n", strings.Repeat(" ", wl+2), printable(u)); err != nil {
+			if _, err := fmt.Fprintf(w, "%s%s\n", strings.Repeat(" ", wl+2), Printable(u)); err != nil {
 				return err
 			}
 		}
@@ -169,9 +169,9 @@ func Write(w io.Writer, format string, results []*runner.ConfigResult) error {
 	return err
 }
 
-// printable keeps text that came from outside (a module, a command) from
+// Printable keeps text that came from outside (a module, a command) from
 // breaking the line it is printed on or driving the terminal.
-func printable(s string) string {
+func Printable(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '

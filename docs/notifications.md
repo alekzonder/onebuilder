@@ -83,7 +83,7 @@ FAIL: TestLogin (0.02s)
 same with the last attempt's number and ends with
 
 ```
-not retried until a new commit, --retry or --build
+not retried until a new commit, --retry, --build or --rebuild
 ```
 
 ### Blocked, source
@@ -115,7 +115,7 @@ With [`source.builds_file`](/configuration#builds-in-the-repository):
 
 file: .onebuilder.yaml
 revision: a1b2c3d
-error: build #2: "module" is required
+error: build #2: build "worker": "module" is required
 nothing is built until the file is fixed
 ```
 

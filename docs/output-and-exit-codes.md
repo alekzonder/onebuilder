@@ -8,7 +8,7 @@ title: Output and exit codes
 |---|---|
 | `0` | everything was built, or there was nothing to do. A config another run is working on (`LOCKED`) is not an error |
 | `1` | at least one build failed, gave up or is blocked, a repository cannot be fetched, or the builds file of a repository cannot be used |
-| `2` | onebuilder could not do its job: bad arguments, a config that cannot be loaded, a missing or incompatible module, params a module does not accept, an interrupted run. The reason is on stderr |
+| `2` | onebuilder could not do its job: bad arguments, a config that cannot be loaded, a missing or incompatible module, params a module does not accept, an interrupted run. The reason is on stderr. With `source.builds_file` a module or params problem of an enabled build is a problem of the builds file: code `1` |
 
 When one config of several cannot be used, the others still run and the
 exit code is `2`.

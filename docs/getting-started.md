@@ -148,7 +148,8 @@ BUILT  myapp/worker  1  7fdcfe4  (docker, 31s)
 
 The registry now has `myapp/api:1` and `myapp/api:latest`, both the same
 image, labelled with its version and commit. Run it again and nothing
-happens until a commit touches a watched path:
+happens until there is a new commit: one that touches a watched path for
+`api`, any commit for `worker`:
 
 ```console
 $ onebuilder
