@@ -147,10 +147,14 @@ func (j *job) precheck() (bool, error) {
 	if f := j.x.store.Failure(j.b.Name); f != nil && f.Revision == rev && f.Attempts >= j.b.FailAttempts && !j.x.opts.Retry {
 		j.res.Status, j.res.Stage = StatusGaveUp, f.Stage
 		j.res.Attempt, j.res.Attempts = f.Attempts, j.b.FailAttempts
-		j.res.Reason = fmt.Sprintf("%s failed %d times at %s", f.Stage, f.Attempts, source.Short(rev))
+		times := "times"
+		if f.Attempts == 1 {
+			times = "time"
+		}
+		j.res.Reason = fmt.Sprintf("%s failed %d %s at %s", f.Stage, f.Attempts, times, source.Short(rev))
 		return true, nil
 	}
-	if j.x.store.Cached(j.b.Name) == rev {
+	if !j.x.opts.NoCache && j.x.store.Cached(j.b.Name) == rev {
 		j.res.Status, j.res.Reason = StatusSkipped, "nothing to do at "+source.Short(rev)
 		return true, nil
 	}

@@ -66,6 +66,9 @@ type Options struct {
 	Retry bool
 	// DryRun decides and reports without building or changing anything.
 	DryRun bool
+	// NoCache asks the module even when the cache says the build has
+	// nothing to do at this commit.
+	NoCache bool
 	// Wait is how long to wait for the lock.
 	Wait time.Duration
 }

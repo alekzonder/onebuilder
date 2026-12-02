@@ -44,6 +44,10 @@ func DefaultDir() string {
 	return filepath.Join(home, ".config", "onebuilder")
 }
 
+// DefaultModulesDir is where modules are looked for when no config says
+// otherwise.
+func DefaultModulesDir() string { return defaultConfig().Paths.Modules }
+
 // Discover lists the config files to use. An empty path means DefaultDir,
 // which may be missing. A directory gives its *.yaml files in name order, a
 // file gives itself.
