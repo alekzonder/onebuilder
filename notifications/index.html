@@ -90,7 +90,14 @@ up is told about as <code>BUILD FAILED</code>.</p>
 <span class="line"><span>previous: 12 (9f8e7d6)</span></span>
 <span class="line"><span>took: 2m 41s</span></span></code></pre>
 <p><code>revision</code> is the short commit id and the first line of its message;
-<code>previous</code> is left out for the first version.</p>
+<code>previous</code> is left out for the first version. A build run with <code>--no-test</code>
+whose tests were skipped has the line <code>tests: skipped (--no-test)</code> right
+before <code>took</code>.</p>
+<p>A <a href="/onebuilder/how-it-decides#builds-from-a-directory">build from a directory</a> has the
+line <code>source:</code> with the directory right after <code>revision</code>, marked when its
+tree held uncommitted changes:</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e; overflow-x: auto;" tabindex="0" data-language="plaintext"><code><span class="line"><span>revision: a1b2c3d fix login redirect</span></span>
+<span class="line"><span>source: /home/dev/work/myapp (modified tree)</span></span></code></pre>
 <h3 id="a-failure"><a class="blume-heading-anchor" href="#a-failure">A failure</a></h3>
 <pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e; overflow-x: auto;" tabindex="0" data-language="plaintext"><code><span class="line"><span>[build-01] BUILD FAILED myapp/api</span></span>
 <span class="line"><span></span></span>
@@ -102,7 +109,11 @@ up is told about as <code>BUILD FAILED</code>.</p>
 <span class="line"><span>output:</span></span>
 <span class="line"><span>ok   pkg/a</span></span>
 <span class="line"><span>FAIL: TestLogin (0.02s)</span></span></code></pre>
-<p><code>stage</code> is <code>diff</code>, <code>checkout</code>, <code>test</code> or <code>build</code>. A <code>BUILD GAVE UP</code> message is the
+<p><code>stage</code> is <code>diff</code>, <code>checkout</code>, <code>test</code> or <code>build</code>; for a build from a
+directory also <code>current</code>, when the module cannot read the current artifact.
+A failure that is not counted, that of a
+<a href="/onebuilder/how-it-decides#builds-from-a-directory">build from a directory</a>, has no
+<code>attempt:</code> line. A <code>BUILD GAVE UP</code> message is the
 same with the last attempt’s number and ends with</p>
 <pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e; overflow-x: auto;" tabindex="0" data-language="plaintext"><code><span class="line"><span>not retried until a new commit, --retry, --build or --rebuild</span></span></code></pre>
 <h3 id="blocked-source"><a class="blume-heading-anchor" href="#blocked-source">Blocked, source</a></h3>

@@ -104,6 +104,13 @@ Answer, one of:
 | `"artifact": null` without an error | there is none yet: builds version `1` |
 | `error` | the build is blocked: nothing is built, nothing is counted, the next run asks again |
 
+An artifact of `current` may carry `"modified": true`. A module that
+publishes `modified` in the artifact of `build` must report it from
+`current` too, so that onebuilder can tell that the artifact was built from
+a modified tree; onebuilder then says so in its status and reasons. A module
+that does not know the key ignores it, and an artifact without it is an
+artifact of a clean tree.
+
 "I could not find out" must be an `error`, never `"artifact": null`: null
 means nothing was ever published, and the numbering would start over.
 
@@ -128,6 +135,11 @@ Request:
 `source_dir` holds a clean checkout of `revision`; the build's tests have
 passed. Build in `dir` and publish exactly `version`.
 
+The request may also carry `"modified": true`: the tree in `source_dir`
+holds uncommitted changes on top of `revision`. Build it as it is and put
+`"modified": true` in the artifact you answer with. Without the key, or
+with `false`, the tree is the clean checkout of `revision`.
+
 Answer, one of:
 
 ```json
@@ -146,6 +158,7 @@ Answer, one of:
 |---|---|
 | `artifact.ref` | how a person names the artifact; shown in the notification |
 | `artifact.digest` | optional |
+| `artifact.modified` | optional, `true` when the artifact was built from a tree with uncommitted changes (the `modified` of the request). Leave it out otherwise |
 | `error.message` | one line, without secrets; shown in the output and the notification |
 | `error.conflict` | `version` is taken and nothing was published. onebuilder calls `build` again with another version |
 | `error.next_version` | optional with a conflict: the first version the module found free. Without it onebuilder tries `version + 1` |
@@ -165,7 +178,8 @@ is interrupted, onebuilder kills the module's whole process group
 onebuilder refuses a module whose `protocol` it does not speak, with a
 message that says which side to update. A change of the JSON that an
 existing module or onebuilder could not understand gets a new protocol
-version; added optional keys do not. Ignore keys you do not know.
+version; added optional keys do not (`modified` is one of them: the
+protocol stays `1`). Ignore keys you do not know.
 
 ## A module in Go
 

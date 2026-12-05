@@ -78,6 +78,11 @@ build’s <code>env</code> and:</p>
 <td>all</td>
 <td>the names of the config and of the build</td>
 </tr>
+<tr>
+<td><code>MODIFIED</code></td>
+<td><code>exists</code>, <code>build</code></td>
+<td><code>1</code> when the tree holds uncommitted changes, empty otherwise (a <code>MODIFIED</code> of the environment is overwritten)</td>
+</tr>
 </tbody>
 </table></div>
 <p><code>${VAR}</code> in a param is replaced from onebuilder’s environment when the
@@ -104,6 +109,10 @@ must be able to tell its version and its commit.</p>
 <td>version <code>12</code>, built from that commit</td>
 </tr>
 <tr>
+<td><code>12 9f8e7d6c... modified</code></td>
+<td>the same, built from a tree with uncommitted changes (a third word, exactly <code>modified</code>)</td>
+</tr>
+<tr>
 <td><code>12</code></td>
 <td>version <code>12</code>, commit unknown: the next run builds once</td>
 </tr>
@@ -113,7 +122,8 @@ must be able to tell its version and its commit.</p>
 </tr>
 </tbody>
 </table></div>
-<p>Print the full commit id as it was given in <code>$REVISION</code>. A failure to
+<p>Any other third word, or more than three words, is an error of the
+command. Print the full commit id as it was given in <code>$REVISION</code>. A failure to
 reach the place must be an exit code other than <code>0</code>, not empty output:
 empty output means “nothing was ever built”, and version <code>1</code> would be built
 again.</p>
@@ -130,6 +140,9 @@ its file and then fail.</p>
 <p>Runs in the build’s <code>dir</code>, on a clean checkout of the commit, after the
 tests. Exit code <code>0</code> means <code>$VERSION</code> is published. Anything it prints goes
 to the build log, and its last lines into the failure notification.</p>
+<p>When <code>$MODIFIED</code> is <code>1</code> the build is of a modified tree: publish it as
+usual, and let <code>current</code> print <code>modified</code> as the third word for it, for
+example by recording it next to the version.</p>
 <p>The command must publish in a way <code>current</code> can read back. Publish as the
 last step, so that a build that fails leaves nothing <code>current</code> would
 report.</p>

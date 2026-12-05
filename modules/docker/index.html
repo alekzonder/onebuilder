@@ -43,8 +43,13 @@ A tag is never overwritten.</p>
 <pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e; overflow-x: auto;" tabindex="0" data-language="plaintext"><code><span class="line"><span>docker build --label org.opencontainers.image.version=13 \</span></span>
 <span class="line"><span>  --label org.opencontainers.image.revision=&lt;commit&gt; \</span></span>
 <span class="line"><span>  --label io.onebuilder.build=myapp/api \</span></span>
+<span class="line"><span>  --label io.onebuilder.modified=false \</span></span>
 <span class="line"><span>  -f Dockerfile -t registry.example.com/myapp/api:13 .</span></span></code></pre>
-<p>in the build’s <code>dir</code>, with the build’s <code>env</code> in its environment.</p>
+<p>in the build’s <code>dir</code>, with the build’s <code>env</code> in its environment. When
+the tree holds uncommitted changes (a modified tree), the image gets
+<code>--label io.onebuilder.modified=true</code>. A clean build always gets
+<code>io.onebuilder.modified=false</code>: an image inherits the labels of its
+<code>FROM</code> image, and must not inherit <code>true</code> from it.</p>
 </li>
 <li>
 <p><strong>Push <code>:13</code>.</strong></p>
@@ -73,7 +78,7 @@ reads the labels of <code>&lt;image&gt;:&lt;latest_tag&gt;</code> in the registr
 </tr>
 <tr>
 <td>the labels are there</td>
-<td>that version and commit</td>
+<td>that version and commit; the label <code>io.onebuilder.modified=true</code> marks an image built from a modified tree (any other value, or no such label, is a clean build)</td>
 </tr>
 <tr>
 <td>the image has no version label</td>
@@ -141,7 +146,7 @@ labels:</p>
 </tr>
 <tr>
 <td><code>LABELS</code></td>
-<td>the <code>--label ...</code> arguments, to pass unquoted</td>
+<td>the <code>--label ...</code> arguments, to pass unquoted; they include <code>--label io.onebuilder.modified=true</code>, or <code>=false</code> for a clean tree</td>
 </tr>
 <tr>
 <td><code>PLATFORM</code></td>
