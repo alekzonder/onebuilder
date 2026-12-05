@@ -477,3 +477,58 @@ func TestBuildArgValuesStayOutOfTheLog(t *testing.T) {
 		t.Fatal("docker itself gets the value")
 	}
 }
+
+func (w *world) buildModified(version string, extra map[string]any) module.BuildResponse {
+	w.t.Helper()
+	var resp module.BuildResponse
+	req := module.BuildRequest{Protocol: 1, Config: "myapp", Build: "api", Params: rawParams(extra), Version: version, Revision: rev, Dir: w.src, SourceDir: w.src, Modified: true}
+	call(w.t, "build", req, &resp)
+	return resp
+}
+
+func TestBuildModifiedLabel(t *testing.T) {
+	w := newWorld(t)
+	resp := w.buildModified("5", nil)
+	if !resp.Published || resp.Artifact == nil || !resp.Artifact.Modified {
+		t.Fatalf("%+v %+v", resp, resp.Error)
+	}
+	if got := w.called("build"); !strings.Contains(got, "--label io.onebuilder.modified=true") {
+		t.Fatalf("docker build: %s", got)
+	}
+	plain, _ := w.build("6", nil)
+	if !plain.Published || plain.Artifact.Modified {
+		t.Fatalf("%+v", plain)
+	}
+	for _, c := range w.calls() {
+		if strings.HasPrefix(c, "build") && strings.Contains(c, ":6 ") && strings.Contains(c, "modified") {
+			t.Fatalf("no label without Modified: %s", c)
+		}
+	}
+}
+
+func TestBuildCustomCommandModified(t *testing.T) {
+	w := newWorld(t)
+	resp := w.buildModified("4", map[string]any{"command": `docker build $LABELS -t "$TAG" .`})
+	if !resp.Published || !resp.Artifact.Modified {
+		t.Fatalf("%+v", resp.Error)
+	}
+	if _, l, ok := w.get("remote", image+":4"); !ok || !strings.Contains(l, `"io.onebuilder.modified":"true"`) {
+		t.Fatalf("pushed labels: %s", l)
+	}
+	resp = w.buildModified("5", map[string]any{"command": `docker build --label org.opencontainers.image.version=5 --label org.opencontainers.image.revision=` + rev + ` --label io.onebuilder.build=myapp/api -t "$TAG" .`})
+	if resp.Published || resp.Error == nil || !strings.Contains(resp.Error.Message, "lacks label io.onebuilder.modified=true") {
+		t.Fatalf("%+v", resp.Error)
+	}
+}
+
+func TestCurrentReadsModified(t *testing.T) {
+	w := newWorld(t)
+	w.put("remote", image+":latest", "sha256:aaa", `{"org.opencontainers.image.version":"12","org.opencontainers.image.revision":"9f8e7d6c","io.onebuilder.modified":"true"}`)
+	if a := w.current(nil).Artifact; a == nil || !a.Modified {
+		t.Fatalf("%+v", a)
+	}
+	w.put("remote", image+":latest", "sha256:aaa", labels("12", "9f8e7d6c"))
+	if a := w.current(nil).Artifact; a == nil || a.Modified {
+		t.Fatalf("%+v", a)
+	}
+}

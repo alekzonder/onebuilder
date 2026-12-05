@@ -22,7 +22,7 @@ func currentArtifact(ctx context.Context, req module.CurrentRequest) (*module.Ar
 	if err != nil || !found {
 		return nil, err
 	}
-	art := &module.Artifact{Version: labels[p.VersionLabel], Revision: labels[p.RevisionLabel], Ref: p.ref(p.LatestTag)}
+	art := &module.Artifact{Version: labels[p.VersionLabel], Revision: labels[p.RevisionLabel], Ref: p.ref(p.LatestTag), Modified: labels[modifiedLabel] == "true"}
 	if art.Version != "" {
 		art.Ref = p.ref(art.Version)
 	}

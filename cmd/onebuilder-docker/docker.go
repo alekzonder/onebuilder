@@ -23,6 +23,7 @@ const (
 	defaultVersionLabel  = "org.opencontainers.image.version"
 	defaultRevisionLabel = "org.opencontainers.image.revision"
 	buildLabel           = "io.onebuilder.build"
+	modifiedLabel        = "io.onebuilder.modified"
 )
 
 type params struct {

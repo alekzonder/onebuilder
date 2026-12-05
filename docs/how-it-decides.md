@@ -35,11 +35,11 @@ A build that fails does not stop the others.
 |---|---|
 | does not exist | build: `no artifact yet` |
 | has no commit recorded | build: `the artifact has no revision` |
-| was built from this very commit | skip: `already built from a1b2c3d` |
+| was built from this very commit | skip: `already built from a1b2c3d`; `already built from a1b2c3d (modified tree)` when that artifact was built from a tree with uncommitted changes |
 | was built from a commit that is not in the repository any more (history was rewritten) | build |
 | was built from an older commit, and a path covered by `watch` and not by `ignore` changed since | build: `changed: services/api/main.go and 2 more` |
 | was built from an older commit, and the builds file of the repository (`source.builds_file`) changed since | build: `changed: .onebuilder.yaml` |
-| was built from an older commit, and nothing watched changed | skip: `no changes in watched paths` |
+| was built from an older commit, and nothing watched changed | skip: `no changes in watched paths`; `no changes in watched paths (modified tree)` when that artifact was built from a modified tree |
 
 A build without `watch` watches everything: it runs on every new commit
 that changes a path its `ignore` does not cover.

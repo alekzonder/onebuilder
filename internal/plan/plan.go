@@ -51,6 +51,15 @@ func short(rev string) string {
 	return rev
 }
 
+// modifiedNote tells that a skipped build stands on an artifact built from a
+// tree with uncommitted changes.
+func modifiedNote(art *module.Artifact) string {
+	if art.Modified {
+		return " (modified tree)"
+	}
+	return ""
+}
+
 // Decision says whether to build and why, in words for a person.
 type Decision struct {
 	Build  bool
@@ -70,7 +79,7 @@ func Decide(art *module.Artifact, rev string, hasCommit func(string) bool, chang
 	case art.Revision == "":
 		return Decision{Build: true, Reason: "the artifact has no revision"}, nil
 	case art.Revision == rev:
-		return Decision{Reason: "already built from " + short(rev)}, nil
+		return Decision{Reason: "already built from " + short(rev) + modifiedNote(art)}, nil
 	case !hasCommit(art.Revision):
 		return Decision{Build: true, Reason: fmt.Sprintf("revision %s of the artifact is not in the repository", short(art.Revision))}, nil
 	}
@@ -91,7 +100,7 @@ func Decide(art *module.Artifact, rev string, hasCommit func(string) bool, chang
 	}
 	switch count {
 	case 0:
-		return Decision{Reason: "no changes in watched paths"}, nil
+		return Decision{Reason: "no changes in watched paths" + modifiedNote(art)}, nil
 	case 1:
 		return Decision{Build: true, Reason: "changed: " + first}, nil
 	}

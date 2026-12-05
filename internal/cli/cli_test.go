@@ -409,3 +409,17 @@ func TestLogrotateRemovesOldBuildLogs(t *testing.T) {
 		t.Fatalf("the log must be rotated: %v", err)
 	}
 }
+
+func TestStatusShowsModifiedTree(t *testing.T) {
+	s := newSite(t)
+	file := s.config("app", "", "")
+	rev := s.git("rev-parse", "HEAD")
+	data := `{"artifact":{"version":"3","revision":"` + rev + `","modified":true},"error":null}`
+	if err := os.WriteFile(filepath.Join(s.registry("app"), "current.json"), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := s.exec("status", "-c", file)
+	if code != 0 || !strings.Contains(out, "already built from "+rev[:7]+" (modified tree)") {
+		t.Fatalf("code %d\n%s", code, out)
+	}
+}

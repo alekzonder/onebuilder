@@ -31,6 +31,9 @@ type Artifact struct {
 	// Ref names the artifact for a person: an image reference, a file.
 	Ref    string `json:"ref,omitempty"`
 	Digest string `json:"digest,omitempty"`
+	// Modified means the artifact was built from a tree with uncommitted
+	// changes: Revision is the commit the tree started from.
+	Modified bool `json:"modified,omitempty"`
 }
 
 // Error reports that a module could not answer or did not publish.
@@ -84,6 +87,10 @@ type BuildRequest struct {
 	// Dir is the build's working directory inside SourceDir.
 	Dir       string `json:"dir"`
 	TimeoutMS int64  `json:"timeout_ms"`
+	// Modified asks to build the tree as a modified one: it holds
+	// uncommitted changes on top of Revision. The module records it in the
+	// artifact and reports it from "current".
+	Modified bool `json:"modified,omitempty"`
 }
 
 // BuildResponse is written to stdout by "onebuilder-<name> build".

@@ -71,8 +71,8 @@ func TestCurrentFails(t *testing.T) {
 	if resp.Artifact != nil || resp.Error == nil || resp.Error.Message != "current command failed with exit code 4: bucket unreachable" {
 		t.Fatalf("%+v", resp.Error)
 	}
-	resp = current(t, t.TempDir(), map[string]string{"current": "echo 1 2 3", "build": "true"})
-	if resp.Error == nil || !strings.Contains(resp.Error.Message, "expected \"<version> <revision>\"") {
+	resp = current(t, t.TempDir(), map[string]string{"current": "echo 1 2 modified 4", "build": "true"})
+	if resp.Error == nil || !strings.Contains(resp.Error.Message, "expected \"<version> <revision> [modified]\"") {
 		t.Fatalf("%+v", resp)
 	}
 }
@@ -153,5 +153,43 @@ func TestDescribeSchemaRejectsUnknownParam(t *testing.T) {
 		if err := s.Validate(raw(bad)); err == nil {
 			t.Errorf("params %v must be rejected", bad)
 		}
+	}
+}
+
+func TestBuildModifiedEnv(t *testing.T) {
+	t.Setenv("MODIFIED", "x")
+	for _, modified := range []bool{true, false} {
+		dir := t.TempDir()
+		req := module.BuildRequest{Protocol: 1, Config: "app", Build: "arc", Version: "7", Revision: "abc123", Dir: dir, SourceDir: dir, Modified: modified,
+			Params: raw(map[string]string{"current": "true", "build": `echo "[$MODIFIED]" > out.txt`})}
+		out, _ := call(t, "build", req)
+		var resp module.BuildResponse
+		if err := json.Unmarshal([]byte(out), &resp); err != nil {
+			t.Fatal(err)
+		}
+		data, _ := os.ReadFile(filepath.Join(dir, "out.txt"))
+		want := "[]"
+		if modified {
+			want = "[1]"
+		}
+		if strings.TrimSpace(string(data)) != want || resp.Artifact == nil || resp.Artifact.Modified != modified {
+			t.Fatalf("modified %v: %q %+v", modified, data, resp)
+		}
+	}
+}
+
+func TestCurrentModifiedWord(t *testing.T) {
+	resp := current(t, t.TempDir(), map[string]string{"current": "echo 12 9f8e7d6 modified", "build": "true"})
+	a := resp.Artifact
+	if resp.Error != nil || a == nil || a.Version != "12" || a.Revision != "9f8e7d6" || !a.Modified {
+		t.Fatalf("%+v", resp)
+	}
+	resp = current(t, t.TempDir(), map[string]string{"current": "echo 12 9f8e7d6 other", "build": "true"})
+	if resp.Error == nil || !strings.Contains(resp.Error.Message, `third word must be "modified"`) {
+		t.Fatalf("%+v", resp)
+	}
+	resp = current(t, t.TempDir(), map[string]string{"current": "echo 12 9f8e7d6 modified x", "build": "true"})
+	if resp.Error == nil || !strings.Contains(resp.Error.Message, `expected "<version> <revision> [modified]" or nothing`) {
+		t.Fatalf("%+v", resp)
 	}
 }

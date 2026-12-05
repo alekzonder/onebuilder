@@ -142,3 +142,20 @@ func TestDecodeParamsStrict(t *testing.T) {
 		t.Fatal("unknown key must be an error")
 	}
 }
+
+func TestBuildPassesModified(t *testing.T) {
+	m := testModule()
+	var got bool
+	m.Build = func(_ context.Context, req BuildRequest, _ io.Writer) (*Artifact, error) {
+		got = req.Modified
+		return &Artifact{Version: req.Version, Modified: req.Modified}, nil
+	}
+	_, out, _ := run(t, m, `{"protocol":1,"version":"3","modified":true}`, "build")
+	if !got || !strings.Contains(out, `"modified":true`) {
+		t.Fatalf("modified reaches the handler and the answer: %v %s", got, out)
+	}
+	_, out, _ = run(t, m, `{"protocol":1,"version":"3"}`, "build")
+	if strings.Contains(out, "modified") {
+		t.Fatalf("false is left out: %s", out)
+	}
+}

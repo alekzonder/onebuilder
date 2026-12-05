@@ -59,7 +59,10 @@ For version `13` of the image above:
      -f Dockerfile -t registry.example.com/myapp/api:13 .
    ```
 
-   in the build's `dir`, with the build's `env` in its environment.
+   in the build's `dir`, with the build's `env` in its environment. When
+   the tree holds uncommitted changes (a modified tree), the image also
+   gets `--label io.onebuilder.modified=true`; a clean build has no such
+   label.
 3. **Push `:13`.**
 4. **Move the other tags** to the same image and push them: `tags` first,
    `latest_tag` last. After each push the digest the registry reports is
@@ -78,7 +81,7 @@ reads the labels of `<image>:<latest_tag>` in the registry:
 | | |
 |---|---|
 | the tag does not exist | no artifact yet: version `1` is built |
-| the labels are there | that version and commit |
+| the labels are there | that version and commit; the label `io.onebuilder.modified=true` marks an image built from a modified tree |
 | the image has no version label | an artifact without a version: version `1` is built next, or the first free number |
 | the registry cannot be reached, or refuses to answer (the login expired, no access) | the build is [blocked](/how-it-decides#blocked-builds), nothing is built |
 
@@ -139,7 +142,7 @@ labels:
 | `IMAGE` | the `image` param |
 | `VERSION`, `REVISION` | the version to build and the full commit id |
 | `TAG` | `<image>:<version>`, the tag the command must produce |
-| `LABELS` | the `--label ...` arguments, to pass unquoted |
+| `LABELS` | the `--label ...` arguments, to pass unquoted; for a modified tree they include `--label io.onebuilder.modified=true` |
 | `PLATFORM` | the `platform` param |
 
 `dockerfile`, `context`, `build_args` and `target` are not used then.

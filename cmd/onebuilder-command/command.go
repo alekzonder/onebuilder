@@ -88,8 +88,13 @@ func currentArtifact(ctx context.Context, req module.CurrentRequest) (*module.Ar
 		return &module.Artifact{Version: fields[0]}, nil
 	case 2:
 		return &module.Artifact{Version: fields[0], Revision: fields[1]}, nil
+	case 3:
+		if fields[2] != "modified" {
+			return nil, fmt.Errorf("current command printed %q as the third word, the third word must be \"modified\"", fields[2])
+		}
+		return &module.Artifact{Version: fields[0], Revision: fields[1], Modified: true}, nil
 	}
-	return nil, fmt.Errorf("current command printed %d words, expected \"<version> <revision>\" or nothing", len(fields))
+	return nil, fmt.Errorf("current command printed %d words, expected \"<version> <revision> [modified]\" or nothing", len(fields))
 }
 
 func buildArtifact(ctx context.Context, req module.BuildRequest, log io.Writer) (*module.Artifact, error) {
@@ -100,6 +105,7 @@ func buildArtifact(ctx context.Context, req module.BuildRequest, log io.Writer) 
 	env := []string{
 		"VERSION=" + req.Version, "REVISION=" + req.Revision,
 		"CONFIG=" + req.Config, "BUILD=" + req.Build, "SOURCE_DIR=" + req.SourceDir,
+		"MODIFIED=" + modifiedEnv(req.Modified),
 	}
 	if p.Exists != "" {
 		code, err := sh(ctx, p.Exists, req.Dir, env, log, log)
@@ -117,5 +123,13 @@ func buildArtifact(ctx context.Context, req module.BuildRequest, log io.Writer) 
 	if code != 0 {
 		return nil, fmt.Errorf("build command failed with exit code %d", code)
 	}
-	return &module.Artifact{Version: req.Version, Revision: req.Revision}, nil
+	return &module.Artifact{Version: req.Version, Revision: req.Revision, Modified: req.Modified}, nil
+}
+
+// modifiedEnv is the value of MODIFIED: 1 for a modified tree, empty otherwise.
+func modifiedEnv(modified bool) string {
+	if modified {
+		return "1"
+	}
+	return ""
 }

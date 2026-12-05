@@ -44,6 +44,7 @@ build's `env` and:
 | `REVISION` | `exists`, `build` | the full id of the commit |
 | `SOURCE_DIR` | all | the root of the clone |
 | `CONFIG`, `BUILD` | all | the names of the config and of the build |
+| `MODIFIED` | `exists`, `build` | `1` when the tree holds uncommitted changes, empty otherwise (a `MODIFIED` of the environment is overwritten) |
 
 `${VAR}` in a param is replaced from onebuilder's environment when the
 config is loaded; `$VAR` without braces is left for the shell. See
@@ -59,10 +60,12 @@ must be able to tell its version and its commit.
 |---|---|
 | nothing, exit code `0` | no artifact yet: version `1` is built |
 | `12 9f8e7d6c...` | version `12`, built from that commit |
+| `12 9f8e7d6c... modified` | the same, built from a tree with uncommitted changes (a third word, exactly `modified`) |
 | `12` | version `12`, commit unknown: the next run builds once |
 | anything, exit code not `0` | it could not find out: the build is [blocked](/how-it-decides#blocked-builds). The last line of its stderr is the error |
 
-Print the full commit id as it was given in `$REVISION`. A failure to
+Any other third word, or more than three words, is an error of the
+command. Print the full commit id as it was given in `$REVISION`. A failure to
 reach the place must be an exit code other than `0`, not empty output:
 empty output means "nothing was ever built", and version `1` would be built
 again.
@@ -84,6 +87,10 @@ its file and then fail.
 Runs in the build's `dir`, on a clean checkout of the commit, after the
 tests. Exit code `0` means `$VERSION` is published. Anything it prints goes
 to the build log, and its last lines into the failure notification.
+
+When `$MODIFIED` is `1` the build is of a modified tree: publish it as
+usual, and let `current` print `modified` as the third word for it, for
+example by recording it next to the version.
 
 The command must publish in a way `current` can read back. Publish as the
 last step, so that a build that fails leaves nothing `current` would

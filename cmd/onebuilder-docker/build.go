@@ -48,7 +48,7 @@ func buildArtifact(ctx context.Context, req module.BuildRequest, log io.Writer) 
 	if err != nil {
 		return nil, err
 	}
-	return &module.Artifact{Version: req.Version, Revision: req.Revision, Ref: j.tag, Digest: digest}, nil
+	return &module.Artifact{Version: req.Version, Revision: req.Revision, Ref: j.tag, Digest: digest, Modified: req.Modified}, nil
 }
 
 // conflict answers "taken" when the version's tag exists, with the first
@@ -78,11 +78,15 @@ func (j *job) conflict() error {
 
 // labels are what the image must carry, in a fixed order.
 func (j *job) labels() [][2]string {
-	return [][2]string{
+	labels := [][2]string{
 		{j.p.VersionLabel, j.req.Version},
 		{j.p.RevisionLabel, j.req.Revision},
 		{buildLabel, j.req.Config + "/" + j.req.Build},
 	}
+	if j.req.Modified {
+		labels = append(labels, [2]string{modifiedLabel, "true"})
+	}
+	return labels
 }
 
 func (j *job) labelArgs() []string {

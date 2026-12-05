@@ -41,6 +41,8 @@ type run struct {
 	repo  *source.Repo
 	mods  map[string]*modules.Info
 	rev   string
+	// modified: the tree of the build holds uncommitted changes.
+	modified bool
 }
 
 // send notifies about an event of the kind (config.OnSuccess or

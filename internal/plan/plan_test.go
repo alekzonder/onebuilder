@@ -214,3 +214,20 @@ func TestDecideWithoutWatch(t *testing.T) {
 		t.Fatalf("only ignored paths changed: %+v, %v", d, err)
 	}
 }
+
+func TestDecideModifiedReason(t *testing.T) {
+	art := &module.Artifact{Revision: revB, Modified: true}
+	d := decide(t, art, has(revB), files(), nil)
+	if d.Build || d.Reason != "already built from "+short(revB)+" (modified tree)" {
+		t.Fatalf("%+v", d)
+	}
+	art = &module.Artifact{Revision: revA, Modified: true}
+	d = decide(t, art, has(revA), files("docs/x"), nil)
+	if d.Build || d.Reason != "no changes in watched paths (modified tree)" {
+		t.Fatalf("%+v", d)
+	}
+	d = decide(t, art, has(revA), files("services/api/main.go"), nil)
+	if !d.Build || d.Reason != "changed: services/api/main.go" {
+		t.Fatalf("%+v", d)
+	}
+}

@@ -4,7 +4,8 @@
 //	                the answer to "current" (absent: no artifact); build.json,
 //	                when present, is the answer to the next "build" and is
 //	                removed; a published build rewrites current.json and
-//	                appends "<version> <revision>" to builds.log
+//	                appends "<version> <revision>" to builds.log ("<version>
+//	                <revision> modified" for a modified tree)
 //	fail            "exit", "garbage" or "hang": how "build" misbehaves
 //	conflict_until  versions below this number are conflicts
 //	log             text written to stderr during "build"
@@ -132,7 +133,7 @@ func build(_ context.Context, req module.BuildRequest, log io.Writer) (*module.A
 	if err := probe(p, req.Dir); err != nil {
 		return nil, err
 	}
-	art := &module.Artifact{Version: req.Version, Revision: req.Revision, Ref: "fake:" + req.Version}
+	art := &module.Artifact{Version: req.Version, Revision: req.Revision, Ref: "fake:" + req.Version, Modified: req.Modified}
 	data, _ := json.Marshal(module.CurrentResponse{Artifact: art})
 	if err := os.WriteFile(filepath.Join(p.Dir, "current.json"), data, 0o644); err != nil {
 		return nil, err
@@ -142,7 +143,11 @@ func build(_ context.Context, req module.BuildRequest, log io.Writer) (*module.A
 		return nil, err
 	}
 	defer f.Close()
-	fmt.Fprintf(f, "%s %s\n", req.Version, req.Revision)
+	line := req.Version + " " + req.Revision
+	if req.Modified {
+		line += " modified"
+	}
+	fmt.Fprintln(f, line)
 	return art, nil
 }
 

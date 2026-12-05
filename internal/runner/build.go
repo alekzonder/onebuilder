@@ -327,7 +327,7 @@ func (j *job) publish(ctx context.Context) error {
 		fmt.Fprintf(j.log, "# build: module %s, version %s\n", j.b.Module, j.version)
 		req := module.BuildRequest{
 			Config: x.cfg.Name, Build: j.b.Name, Params: j.b.Params,
-			Version: j.version, Revision: x.rev,
+			Version: j.version, Revision: x.rev, Modified: x.modified,
 			SourceDir: x.cfg.SourceDir(), Dir: j.dir(),
 		}
 		resp, err := modules.Build(ctx, j.info, req, modules.Call{Timeout: j.b.Timeout, Env: j.env(), Stderr: out})
