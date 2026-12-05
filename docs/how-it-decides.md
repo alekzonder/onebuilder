@@ -86,6 +86,7 @@ all of it can be deleted:
 | `cache/<build>` | the revision at which the build had nothing to do | the module is asked once more |
 | `failed/<build>.json` | the revision that failed, how often, at which stage | a broken commit is tried `fail_attempts` more times |
 | `blocked/<build>.json`, `failed/_source.json`, `failed/_builds.json` | since when something is unreachable or the builds file is broken | one more notification about it |
+| `report.json` | the outcomes last reported, the reports not delivered yet | one extra or one lost report |
 
 What was built and which version comes next is not there: after `rm -rf
 /var/lib/onebuilder/myapp` the next run clones, asks the registry and goes
@@ -126,6 +127,13 @@ The same goes for a repository that cannot be fetched: `SOURCE FAILED` once,
 for a [builds file in the repository](/configuration#builds-in-the-repository)
 that cannot be used: `BUILDS FILE FAILED` once, however many commits keep it
 broken, `BUILDS FILE RECOVERED` once.
+
+## The run report
+
+With `report.url` set, a run ends by sending a report to that URL when
+something was built or the outcome of a build changed since the last report.
+Delivery problems are logged and never change the exit code. See
+[Run report](/output-and-exit-codes#run-report).
 
 ## The lock
 

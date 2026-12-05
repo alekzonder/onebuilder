@@ -47,8 +47,11 @@ type BuildResult struct {
 	// Tests is TestsSkipped when --no-test skipped the tests of the build;
 	// a build without tests skipped nothing and has none.
 	Tests string `json:"tests,omitempty"`
-	Stage string `json:"stage,omitempty"`
-	Error string `json:"error,omitempty"`
+	// Modified is set on a built build: whether its tree held uncommitted
+	// changes.
+	Modified *bool  `json:"modified,omitempty"`
+	Stage    string `json:"stage,omitempty"`
+	Error    string `json:"error,omitempty"`
 	// Output is the end of what the failed stage printed.
 	Output     string `json:"output,omitempty"`
 	Attempt    int    `json:"attempt,omitempty"`

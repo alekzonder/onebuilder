@@ -41,6 +41,9 @@ type run struct {
 	repo  *source.Repo
 	mods  map[string]*modules.Info
 	rev   string
+	// subject is the first line of the message of rev; empty until the
+	// repository is fetched.
+	subject string
 	// modified: the tree of the build holds uncommitted changes.
 	modified bool
 }
@@ -111,7 +114,7 @@ func LoadModules(ctx context.Context, cfg *config.Config, builds []*config.Build
 // Run does one run of the config. An error means onebuilder could not do
 // its job; failed builds, an unreachable repository and a builds file that
 // cannot be used are in the result.
-func (r *Runner) Run(ctx context.Context, cfg *config.Config, o Options) (*ConfigResult, error) {
+func (r *Runner) Run(ctx context.Context, cfg *config.Config, o Options) (_ *ConfigResult, retErr error) {
 	res := &ConfigResult{Config: cfg.Name, Builds: []BuildResult{}}
 	x := &run{r: r, cfg: cfg, opts: o}
 	inRepo := cfg.Source.BuildsFile != ""
@@ -134,6 +137,8 @@ func (r *Runner) Run(ctx context.Context, cfg *config.Config, o Options) (*Confi
 		return nil, fmt.Errorf("cannot lock %s: %w", cfg.StateDir(), err)
 	}
 	defer unlock()
+	// Deferred after unlock, so it runs under the lock.
+	defer func() { x.finish(ctx, res, retErr) }()
 
 	x.store = &state.Store{Dir: cfg.StateDir()}
 	x.repo = &source.Repo{
@@ -199,6 +204,7 @@ func (x *run) sync(ctx context.Context, res *ConfigResult) error {
 		return nil
 	}
 	x.rev, res.Revision = rev, rev
+	x.subject = x.repo.Subject(ctx, rev)
 	if x.opts.DryRun {
 		return nil
 	}

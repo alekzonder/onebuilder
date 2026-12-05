@@ -360,7 +360,7 @@ func (j *job) info4notify() notify.BuildInfo {
 	x := j.x
 	i := notify.BuildInfo{
 		Config: x.cfg.Name, Build: j.b.Name, Module: j.b.Module,
-		Revision: x.rev, Subject: x.repo.Subject(context.Background(), x.rev),
+		Revision: x.rev, Subject: x.subject,
 		Version: j.version, Took: time.Since(j.started),
 	}
 	if j.art != nil {
@@ -373,6 +373,8 @@ func (j *job) info4notify() notify.BuildInfo {
 func (j *job) built(ctx context.Context, art *module.Artifact) error {
 	x := j.x
 	j.res.Status, j.res.Version, j.res.Ref = StatusBuilt, j.version, art.Ref
+	modified := x.modified
+	j.res.Modified = &modified
 	if err := x.store.ClearFailure(j.b.Name); err != nil {
 		return err
 	}

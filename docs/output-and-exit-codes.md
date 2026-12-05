@@ -92,6 +92,7 @@ asked. `onebuilder status` always asks.
 | `version` | `built` and `would_build`: the new version; `skipped`: the current one; otherwise absent |
 | `revision` | the commit the run looked at |
 | `ref` | `built`: what the module calls the artifact |
+| `modified` | `built`: `true` when the tree the build was made from held uncommitted changes, `false` otherwise (always `false` for a build from the repository) |
 | `tests` | `built`: `skipped` when [`--no-test`](/how-it-decides#when-a-build-runs) skipped the tests of the build; absent otherwise, also for a build without tests |
 | `reason` | why the build ran or did not |
 | `stage`, `error` | `failed`, `gave_up`, `blocked`: where and why |
@@ -119,7 +120,76 @@ its builds file cannot be used (`myapp  builds file failed: ...`).
 
 ## Run report
 
-The report a run sends to `report.url` (see [Configuration](/configuration#report)).
+With `report.url` set (see [Configuration](/configuration#report)), a run
+tells a receiver what became of its builds. The request is one `POST` to the
+URL, as written in the config, with these headers:
+
+| Header | Value |
+|---|---|
+| `Content-Type` | `application/json` |
+| `User-Agent` | `onebuilder/<version>` |
+| `Authorization` | `Bearer <token>`, only with `report.token_file` |
+
+```json
+{
+  "format": 1,
+  "config": "myapp",
+  "revision": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+  "subject": "fix login redirect",
+  "source": "repository",
+  "complete": true,
+  "builds": [
+    { "config": "myapp", "build": "api", "module": "docker", "status": "built",
+      "version": "15", "revision": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      "ref": "registry.example.com/myapp/api:15", "duration_ms": 161000,
+      "modified": false },
+    { "config": "myapp", "build": "web", "module": "docker", "status": "failed",
+      "stage": "test", "error": "exit code 1", "attempt": 1, "attempts": 3,
+      "duration_ms": 4200 },
+    { "config": "myapp", "build": "docs", "module": "docker", "status": "skipped",
+      "reason": "no changes in watched paths", "duration_ms": 0 }
+  ]
+}
+```
+
+| Key | |
+|---|---|
+| `format` | the version of the report format, `1` |
+| `config` | the name of the config |
+| `revision`, `subject` | the commit the run looked at and the first line of its message |
+| `source` | `repository` for a run of the repository |
+| `complete` | `true` when the run looked at every enabled build of the config, `false` with `--build` |
+| `builds_error` | only when set: why the builds file of the repository cannot be used at `revision`; `builds` is `[]` then |
+| `builds` | one entry per build the run looked at |
+
+An entry of `builds` has the keys of a build in the
+[JSON output](#json-output) except `output` and `log_file`: the report never
+carries the output of a stage or a path of the machine. Its `status` is
+`built`, `skipped`, `failed`, `gave_up` or `blocked`. `modified` is on every
+`built` entry, and `"tests": "skipped"` on a build that `--no-test` made
+without its tests.
+
+**When a report is made.** After a run of a config, when something was built,
+or when the outcome of a build or whether the builds file can be used differs
+from the last report that was made. An outcome is one of `ok` (`built` or
+`skipped`), `failed`, `gave_up` and `blocked`: a build that goes from `built`
+to `skipped`, or from attempt 1 to attempt 2, changes nothing. The last report
+counts whether it was delivered or is still waiting, so a receiver that is
+down does not cause a new report on every run. A run with `--build` compares
+and updates only its builds. No report is made with `--dry-run`, by
+`onebuilder status`, when the config is locked, and when the repository cannot
+be fetched.
+
+**Delivery.** Any `2xx` answer delivers a report; redirects are not followed.
+A report that cannot be delivered is kept (at most the 20 newest) and sent
+with the next run, oldest first, before the new one; sending stops at the
+first failure. Delivery happens at the end of the run, under the lock, and
+also in a run that cannot fetch the repository, so a receiver that comes back
+gets what it missed. The first failure is logged as a warning
+(`run report not delivered`), the following ones at info level, and the
+recovery as `run reports delivered again`. The URL and the token are never
+logged. A report that cannot be delivered never changes the exit code. The
+state is kept in `report.json` (see [How it decides](/how-it-decides#state)).
 
 ## Logs
 
