@@ -18,6 +18,7 @@ type runOptions struct {
 	builds  []string
 	retry   bool
 	rebuild bool
+	noTest  bool
 	dryRun  bool
 	wait    time.Duration
 	format  string
@@ -53,6 +54,7 @@ const runExample = `  onebuilder
 func addRunFlags(cmd *cobra.Command, o *runOptions) {
 	cmd.Flags().StringArrayVar(&o.builds, "build", nil, "run only this build, without the checks that would skip it; <build> with one config, <config>/<build> with several; repeatable")
 	cmd.Flags().BoolVar(&o.rebuild, "rebuild", false, "run every enabled build, without the checks that would skip it")
+	cmd.Flags().BoolVar(&o.noTest, "no-test", false, "skip the tests of the builds named by --build")
 	cmd.Flags().BoolVar(&o.retry, "retry", false, "try again the builds that gave up on their commit")
 	cmd.Flags().BoolVar(&o.dryRun, "dry-run", false, "fetch and decide, but run no tests, build nothing and notify nobody")
 	cmd.Flags().DurationVar(&o.wait, "wait", 0, "wait this long for a config another run is working on, e.g. 10m (default: skip it)")
@@ -166,11 +168,14 @@ func (a *app) run(ctx context.Context, o *runOptions) error {
 	if o.rebuild && len(o.builds) > 0 {
 		return errors.New("--rebuild cannot be used with --build: --rebuild runs every enabled build, --build only the named ones")
 	}
+	if o.noTest && len(o.builds) == 0 {
+		return errors.New("--no-test needs --build: tests are skipped only for builds named on the command line")
+	}
 	only, err := selectBuilds(cfgs, o.builds)
 	if err != nil {
 		return err
 	}
-	opts := runner.Options{Retry: o.retry, DryRun: o.dryRun, Wait: o.wait, Rebuild: o.rebuild}
+	opts := runner.Options{Retry: o.retry, DryRun: o.dryRun, Wait: o.wait, Rebuild: o.rebuild, NoTest: o.noTest}
 	results, failed := a.runConfigs(ctx, cfgs, only, opts, false)
 	if err := output.Write(a.stdout, o.format, results); err != nil {
 		return err

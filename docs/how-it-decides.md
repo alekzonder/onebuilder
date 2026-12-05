@@ -55,6 +55,12 @@ whatever failed before. `--rebuild` does that for every enabled build of the
 configs of the run; a build with `enabled: false` runs only when `--build`
 names it. The two flags cannot be combined.
 
+`--no-test` skips the `test` command of the builds named by `--build`; it
+needs `--build` and is an error without it. The build log says `# test:
+skipped (--no-test)`, the result of the build has `"tests": "skipped"`, and
+the notification has the line `tests: skipped (--no-test)`. A build without a
+`test` command skipped nothing and carries no mark.
+
 ## Versions
 
 A version is a positive number. The next version is the version of the last

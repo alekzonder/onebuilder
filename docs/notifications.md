@@ -62,7 +62,9 @@ took: 2m 41s
 ```
 
 `revision` is the short commit id and the first line of its message;
-`previous` is left out for the first version.
+`previous` is left out for the first version. A build run with `--no-test`
+whose tests were skipped has the line `tests: skipped (--no-test)` right
+before `took`.
 
 ### A failure
 

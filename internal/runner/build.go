@@ -69,6 +69,8 @@ type job struct {
 	version string
 	log     *os.File
 	started time.Time
+	// testsSkipped tells that --no-test skipped the build's tests.
+	testsSkipped bool
 }
 
 func (j *job) dir() string { return filepath.Join(j.x.cfg.SourceDir(), filepath.FromSlash(j.b.Dir)) }
@@ -264,6 +266,11 @@ func (j *job) test(ctx context.Context) (bool, error) {
 	if j.b.Test == "" {
 		return false, nil
 	}
+	if j.x.opts.NoTest && j.forced == "--build" {
+		fmt.Fprintln(j.log, "# test: skipped (--no-test)")
+		j.testsSkipped = true
+		return false, nil
+	}
 	fmt.Fprintf(j.log, "# test: %s\n", j.b.Test)
 	var tail tailBuffer
 	errText := j.runTest(ctx, io.MultiWriter(j.log, &tail))
@@ -374,6 +381,10 @@ func (j *job) built(ctx context.Context, art *module.Artifact) error {
 	}
 	i := j.info4notify()
 	i.Ref = art.Ref
+	if j.testsSkipped {
+		j.res.Tests = TestsSkipped
+		i.TestsSkipped = true
+	}
 	x.send(ctx, config.OnSuccess, notify.Built(i))
 	return nil
 }

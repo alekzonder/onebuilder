@@ -426,6 +426,34 @@ func TestRunRetry(t *testing.T) {
 	}
 }
 
+func TestRunNoTest(t *testing.T) {
+	e := newEnv(t, spec{name: "api", dir: "services/api", yaml: "test: exit 1"})
+	e.commit("first", map[string]string{"services/api/main.go": "1"})
+	b := one(t, e.run(Options{Only: []string{"api"}, NoTest: true}), "api")
+	if b.Status != StatusBuilt || b.Tests != TestsSkipped {
+		t.Fatalf("%+v", b)
+	}
+	e.wantTitles("BUILT app/api 1")
+	if !strings.Contains(e.msgs[0].Text, "tests: skipped (--no-test)") {
+		t.Fatalf("text:\n%s", e.msgs[0].Text)
+	}
+	data, err := os.ReadFile(b.LogFile)
+	if err != nil || !strings.Contains(string(data), "# test: skipped (--no-test)") {
+		t.Fatalf("build log %q: %v\n%s", b.LogFile, err, data)
+	}
+
+	// A build without tests skipped nothing.
+	e = newEnv(t, api())
+	e.commit("first", map[string]string{"services/api/main.go": "1"})
+	b = one(t, e.run(Options{Only: []string{"api"}, NoTest: true}), "api")
+	if b.Status != StatusBuilt || b.Tests != "" {
+		t.Fatalf("%+v", b)
+	}
+	if strings.Contains(e.msgs[0].Text, "tests:") {
+		t.Fatalf("text:\n%s", e.msgs[0].Text)
+	}
+}
+
 func TestRunOnlyForces(t *testing.T) {
 	e := newEnv(t, twoBuilds()...)
 	e.commit("first", map[string]string{"services/api/main.go": "1", "services/worker/main.go": "1"})

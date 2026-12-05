@@ -99,7 +99,11 @@ func buildRow(b runner.BuildResult) row {
 	r := row{label: labels[b.Status], name: b.Config + "/" + b.Build, version: b.Version}
 	switch b.Status {
 	case runner.StatusBuilt:
-		r.detail = fmt.Sprintf("%s  (%s, %s)", short(b.Revision), b.Module, notify.Took(time.Duration(b.DurationMS)*time.Millisecond))
+		extra := ""
+		if b.Tests == runner.TestsSkipped {
+			extra = ", tests skipped"
+		}
+		r.detail = fmt.Sprintf("%s  (%s, %s%s)", short(b.Revision), b.Module, notify.Took(time.Duration(b.DurationMS)*time.Millisecond), extra)
 	case runner.StatusFailed:
 		r.detail = b.Stage + ": " + b.Error
 		if b.Attempts > 0 {

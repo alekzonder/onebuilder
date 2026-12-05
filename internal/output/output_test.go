@@ -49,6 +49,26 @@ FAILED   gone              source: git fetch: no route to host
 	}
 }
 
+func TestWriteTextTestsSkipped(t *testing.T) {
+	res := []*runner.ConfigResult{{Config: "myapp", Builds: []runner.BuildResult{
+		{Config: "myapp", Build: "api", Module: "docker", Status: runner.StatusBuilt, Version: "13", Revision: "a1b2c3d4e5f6", DurationMS: 161000, Tests: runner.TestsSkipped},
+	}}}
+	var out bytes.Buffer
+	if err := Write(&out, "text", res); err != nil {
+		t.Fatal(err)
+	}
+	if want := "a1b2c3d  (docker, 2m 41s, tests skipped)\n"; !strings.Contains(out.String(), want) {
+		t.Fatalf("got:\n%s", out.String())
+	}
+	out.Reset()
+	if err := Write(&out, "json", res); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"tests": "skipped"`) {
+		t.Fatalf("got:\n%s", out.String())
+	}
+}
+
 func TestWriteTextDryRunAndEmpty(t *testing.T) {
 	var out bytes.Buffer
 	res := []*runner.ConfigResult{{Config: "app", Builds: []runner.BuildResult{

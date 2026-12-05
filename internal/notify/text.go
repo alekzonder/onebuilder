@@ -41,6 +41,8 @@ type BuildInfo struct {
 	// Stage, Error and Output describe a failure.
 	Stage, Error, Output string
 	Attempt, Attempts    int
+	// TestsSkipped tells that --no-test skipped the tests of the build.
+	TestsSkipped bool
 }
 
 func short(rev string) string {
@@ -75,6 +77,9 @@ func Built(i BuildInfo) Message {
 			prev += " (" + short(i.PrevRevision) + ")"
 		}
 		lines = append(lines, prev)
+	}
+	if i.TestsSkipped {
+		lines = append(lines, "tests: skipped (--no-test)")
 	}
 	lines = append(lines, "took: "+Took(i.Took))
 	return Message{Level: LevelOK, Title: "BUILT " + i.name() + " " + i.Version, Text: strings.Join(lines, "\n")}

@@ -34,7 +34,7 @@ FAILED   gone              source: git fetch: ... Could not resolve host
 
 | Word | Meaning | Then |
 |---|---|---|
-| `BUILT` | a version was published | the new version, the commit, the module, how long it took |
+| `BUILT` | a version was published | the new version, the commit, the module, how long it took; `tests skipped` when `--no-test` skipped the tests |
 | `SKIP` | nothing to do | the current version, why |
 | `FAILED` | a stage failed | the stage and the error, the attempt, the last 5 lines of its output |
 | `GAVE UP` | the commit failed `fail_attempts` times and is not tried | which stage, at which commit |
@@ -92,6 +92,7 @@ asked. `onebuilder status` always asks.
 | `version` | `built` and `would_build`: the new version; `skipped`: the current one; otherwise absent |
 | `revision` | the commit the run looked at |
 | `ref` | `built`: what the module calls the artifact |
+| `tests` | `built`: `skipped` when [`--no-test`](/how-it-decides#when-a-build-runs) skipped the tests of the build; absent otherwise, also for a build without tests |
 | `reason` | why the build ran or did not |
 | `stage`, `error` | `failed`, `gave_up`, `blocked`: where and why |
 | `output` | `failed`: the last 30 lines of the failed stage |

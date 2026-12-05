@@ -35,6 +35,20 @@ func TestBuiltText(t *testing.T) {
 	}
 }
 
+func TestBuiltTextTestsSkipped(t *testing.T) {
+	i := info()
+	i.TestsSkipped = true
+	want := "artifact: registry.example.com/myapp/api:13\n" +
+		"module: docker\n" +
+		"revision: a1b2c3d fix login redirect\n" +
+		"previous: 12 (9f8e7d6)\n" +
+		"tests: skipped (--no-test)\n" +
+		"took: 2m 41s"
+	if m := Built(i); m.Text != want {
+		t.Fatalf("text:\n%s", m.Text)
+	}
+}
+
 func TestBuiltTextFirstVersion(t *testing.T) {
 	i := info()
 	i.PrevVersion, i.PrevRevision, i.Version, i.Ref, i.Subject = "", "", "1", "", ""

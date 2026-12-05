@@ -212,6 +212,7 @@ second run finds the config locked, prints `LOCKED` and exits with `0`.
 ```sh
 onebuilder status                       # what is published, what is waiting
 onebuilder --build myapp/api            # build one build now, whatever changed
+onebuilder --build myapp/api --no-test  # the same, without its tests
 onebuilder --rebuild                    # build every enabled build now
 onebuilder --retry                      # try again what gave up
 onebuilder paths                        # where everything is

@@ -84,3 +84,16 @@ func TestRunRebuildFlag(t *testing.T) {
 		t.Fatalf("code %d stderr %s", code, errOut)
 	}
 }
+
+func TestRunNoTestNeedsBuild(t *testing.T) {
+	s := newSite(t)
+	file := s.config("app", "test: exit 1", "")
+	code, _, errOut := s.exec("-c", file, "--no-test")
+	if code != 2 || !strings.Contains(errOut, "--no-test needs --build") {
+		t.Fatalf("code %d stderr %s", code, errOut)
+	}
+	code, out, errOut := s.exec("-c", file, "--build", "api", "--no-test")
+	if code != 0 || !strings.Contains(out, "tests skipped") {
+		t.Fatalf("code %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+	}
+}

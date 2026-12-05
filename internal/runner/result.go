@@ -14,6 +14,10 @@ const (
 	StatusWould   = "would_build" // --dry-run
 )
 
+// TestsSkipped is the value of BuildResult.Tests when --no-test skipped the
+// tests of a build.
+const TestsSkipped = "skipped"
+
 // The stages of a build that can fail.
 const (
 	StageDiff     = "diff"
@@ -40,8 +44,11 @@ type BuildResult struct {
 	Ref      string `json:"ref,omitempty"`
 	// Reason says why the build ran or did not.
 	Reason string `json:"reason,omitempty"`
-	Stage  string `json:"stage,omitempty"`
-	Error  string `json:"error,omitempty"`
+	// Tests is TestsSkipped when --no-test skipped the tests of the build;
+	// a build without tests skipped nothing and has none.
+	Tests string `json:"tests,omitempty"`
+	Stage string `json:"stage,omitempty"`
+	Error string `json:"error,omitempty"`
 	// Output is the end of what the failed stage printed.
 	Output     string `json:"output,omitempty"`
 	Attempt    int    `json:"attempt,omitempty"`
@@ -78,6 +85,8 @@ type Options struct {
 	NoCache bool
 	// Wait is how long to wait for the lock.
 	Wait time.Duration
+	// NoTest skips the tests of the builds named by Only.
+	NoTest bool
 	// Rebuild runs every enabled build without the checks that would
 	// skip it.
 	Rebuild bool
