@@ -44,6 +44,7 @@ Rules for anyone (human or AI agent) changing this repository.
 | `internal/modules` | module discovery and process execution |
 | `internal/runner` | one run: the stages of every build of a config |
 | `internal/notify` | notification texts, calling onenotify |
+| `internal/runreport` | the run report: its format, the memory of reported outcomes, the queue of undelivered reports, delivery |
 | `internal/output` | rendering a run's report, exit code |
 | `internal/rotate` | `onebuilder logrotate` |
 | `internal/cli` | cobra commands |
