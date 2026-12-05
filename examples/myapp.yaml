@@ -36,6 +36,13 @@ notify:
   channels: []              # empty: every enabled channel of onenotify
   tags: [build]
 
+# Send the report of every run to a receiver. Without "url" nothing is sent.
+report:
+  # url: https://deploy.example.internal:8443/api/v1/products/myapp/builds/report   # http:// or https://; ${VAR} is replaced
+  # token_file: /etc/onebuilder/report.token   # sent as a bearer token; needs https (or a loopback address); chmod 600
+  # ca_file: /etc/onebuilder/ca.pem            # trusted in addition to the system roots
+  timeout: 10s              # one delivery
+
 defaults:                   # for builds that do not set the key themselves
   timeout: 30m              # one "build" call of a module
   test_timeout: 30m

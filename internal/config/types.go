@@ -71,6 +71,15 @@ type Source struct {
 	BuildsFile string `yaml:"builds_file"`
 }
 
+// Report configures where the report of a run is sent.
+type Report struct {
+	// URL may hold a secret: it is never logged or printed.
+	URL       string   `yaml:"url"`
+	TokenFile string   `yaml:"token_file"`
+	CAFile    string   `yaml:"ca_file"`
+	Timeout   Duration `yaml:"timeout"`
+}
+
 // The events a config can notify about.
 const (
 	OnSuccess = "success"
@@ -112,6 +121,7 @@ type Config struct {
 	Paths    Paths    `yaml:"paths"`
 	Source   Source   `yaml:"source"`
 	Notify   Notify   `yaml:"notify"`
+	Report   Report   `yaml:"report"`
 	Defaults Defaults `yaml:"defaults"`
 	Builds   []Build  `yaml:"-"`
 }

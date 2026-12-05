@@ -357,3 +357,59 @@ func TestDiscover(t *testing.T) {
 		t.Fatalf("a missing default dir is an empty list: %v %v", files, err)
 	}
 }
+
+func TestReport(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		cfg, err := Load(write(t, minimal))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Report.URL != "" || cfg.Report.Timeout != Duration(10*time.Second) {
+			t.Errorf("report = %+v", cfg.Report)
+		}
+	})
+	t.Run("expands and resolves paths", func(t *testing.T) {
+		t.Setenv("OB_REPORT_URL", "https://deploy.example.internal:8443/api/v1/products/myapp/builds/report")
+		file := write(t, minimal+"report: { url: \"${OB_REPORT_URL}\", token_file: token, ca_file: /etc/ca.pem, timeout: 3s }\n")
+		cfg, err := Load(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := cfg.Report
+		if r.URL != "https://deploy.example.internal:8443/api/v1/products/myapp/builds/report" ||
+			r.TokenFile != filepath.Join(filepath.Dir(file), "token") || r.CAFile != "/etc/ca.pem" || r.Timeout != Duration(3*time.Second) {
+			t.Errorf("report = %+v", r)
+		}
+	})
+	t.Run("token over loopback or https, or no token", func(t *testing.T) {
+		for _, url := range []string{"http://127.0.0.1:8080/x", "http://localhost/x", "http://[::1]/x", "https://deploy.example/x"} {
+			if _, err := Load(write(t, minimal+"report: { url: \""+url+"\", token_file: t }\n")); err != nil {
+				t.Errorf("%s: %v", url, err)
+			}
+		}
+		if _, err := Load(write(t, minimal+"report: { url: \"http://deploy.example/x\" }\n")); err != nil {
+			t.Error(err)
+		}
+	})
+	cases := []struct{ name, report, want string }{
+		{"not http", `{ url: "ftp://h.example/secretpath?k=secretq" }`, "report.url must be an http:// or https:// URL with a host"},
+		{"no host", `{ url: "https:///secretpath?k=secretq" }`, "report.url must be an http:// or https:// URL with a host"},
+		{"garbage", `{ url: "http://[bad/secretpath?k=secretq" }`, "report.url must be an http:// or https:// URL with a host"},
+		{"token without url", `{ token_file: t }`, "report.token_file and report.ca_file need report.url"},
+		{"ca without url", `{ ca_file: c }`, "report.token_file and report.ca_file need report.url"},
+		{"clear text", `{ url: "http://deploy.example/secretpath?k=secretq", token_file: t }`, "report.token_file: the token would be sent in clear text; use https in report.url, or a loopback address"},
+		{"timeout", `{ url: "https://h.example/secretpath?k=secretq", timeout: 0s }`, "report.timeout must be positive"},
+		{"unset var", `{ url: "${OB_NOT_SET_4}/secretpath" }`, "report.url: environment variable OB_NOT_SET_4 is not set"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Load(write(t, minimal+"report: "+c.report+"\n"))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, c.want)
+			}
+			if strings.Contains(err.Error(), "secretpath") || strings.Contains(err.Error(), "secretq") {
+				t.Errorf("the error prints the URL: %v", err)
+			}
+		})
+	}
+}

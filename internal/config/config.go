@@ -129,6 +129,7 @@ func defaultConfig() *Config {
 	c.Log.Rotate = Rotate{MaxSize: 10 << 20, Keep: 5, MaxAge: Duration(30 * 24 * time.Hour), Compress: true}
 	c.Source.Ref = "main"
 	c.Source.Timeout = Duration(5 * time.Minute)
+	c.Report.Timeout = Duration(10 * time.Second)
 	c.Notify = Notify{Enabled: true, Command: "onenotify", On: []string{OnSuccess, OnFailure}, Tags: []string{"build"}}
 	c.Defaults = Defaults{
 		Timeout:      Duration(30 * time.Minute),

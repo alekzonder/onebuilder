@@ -117,6 +117,10 @@ statuses `would_build`, `skipped`, `gave_up`, `blocked`. The exit code is
 `1` when a build gave up or is blocked, a repository cannot be fetched or
 its builds file cannot be used (`myapp  builds file failed: ...`).
 
+## Run report
+
+The report a run sends to `report.url` (see [Configuration](/configuration#report)).
+
 ## Logs
 
 | File | What |

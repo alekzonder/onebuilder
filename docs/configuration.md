@@ -54,6 +54,12 @@ notify:
   channels: []              # onenotify channels; empty: every enabled one
   tags: [build]             # onenotify tags of every message
 
+report:                     # where the report of a run is sent; see "report"
+  url: ""                   # empty: no report. http:// or https://
+  token_file: ""            # a file holding a bearer token
+  ca_file: ""               # PEM certificates trusted in addition to the system roots
+  timeout: 10s              # for one delivery
+
 defaults:                   # for builds that do not set the key themselves
   timeout: 30m              # one "build" call of a module
   test_timeout: 30m
@@ -97,7 +103,7 @@ the repository; the values above are the defaults for root. Sizes accept `B`,
 | `paths.state` | `/var/lib/onebuilder` | `$HOME/.local/state/onebuilder` |
 
 Relative paths in the config (`log.dir`, `paths.*`, `source.dir`,
-`source.ssh_key`, `notify.config`) are resolved against the directory of
+`source.ssh_key`, `notify.config`, `report.token_file`, `report.ca_file`) are resolved against the directory of
 the config file. `onebuilder paths` prints where everything is:
 
 ```console
@@ -248,9 +254,34 @@ module.
 [How it decides](/how-it-decides#failures) and
 [Notifications](/notifications#output-of-a-failed-stage).
 
+## `report`
+
+With `report.url` set, a run sends a JSON report of its outcome to that URL
+with one `POST`. Without it nothing is sent. The format of the report is
+described in [Output and exit codes](/output-and-exit-codes#run-report).
+
+| Key | Meaning |
+|---|---|
+| `url` | where the report is posted. `http://` or `https://` with a host; `${VAR}` is replaced as in `source.url`. It is never logged or printed |
+| `token_file` | a file holding a token, sent as `Authorization: Bearer <token>`. The file is read at every delivery, surrounding whitespace is removed, and it must not be empty. Keep it readable by its owner only (`chmod 600`) |
+| `ca_file` | PEM certificates trusted in addition to the system roots, for a receiver with a private CA |
+| `timeout` | how long one delivery may take; positive, default `10s` |
+
+A token is never sent in clear text: with `token_file`, `url` must be
+`https://`, or `http://` to `localhost` or a loopback address. `token_file`
+and `ca_file` need `url`. Redirects are not followed; any `2xx` answer is a
+delivery, every other answer is a failure.
+
+```yaml
+report:
+  url: https://deploy.example.internal:8443/api/v1/products/myapp/builds/report
+  token_file: /etc/onebuilder/report.token
+  timeout: 10s
+```
+
 ## Environment variables
 
-`${VAR}` in `source.url`, in the values of a build's `env` and in every
+`${VAR}` in `source.url`, in `report.url`, in the values of a build's `env` and in every
 string of `params` is replaced by the environment variable. A variable that
 is not set is a config error that names the variable. `$${VAR}` gives a
 literal `${VAR}`; any other `$` is left alone, so a shell command in a param

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -165,13 +167,49 @@ func (c *Config) validate() error {
 			return fmt.Errorf("notify.on: %q is not one of %s, %s", on, OnSuccess, OnFailure)
 		}
 	}
+	return c.validateReport()
+}
+
+// validateReport checks the report section. No error prints the URL: it may
+// hold a secret.
+func (c *Config) validateReport() error {
+	r := &c.Report
+	if r.Timeout <= 0 {
+		return errors.New("report.timeout must be positive")
+	}
+	if r.URL == "" {
+		if r.TokenFile != "" || r.CAFile != "" {
+			return errors.New("report.token_file and report.ca_file need report.url")
+		}
+		return nil
+	}
+	expanded, err := expandString(r.URL)
+	if err != nil {
+		return fmt.Errorf("report.url: %w", err)
+	}
+	r.URL = expanded
+	u, err := neturl.Parse(expanded)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return errors.New("report.url must be an http:// or https:// URL with a host")
+	}
+	if r.TokenFile != "" && u.Scheme == "http" && !isLoopbackHost(u.Hostname()) {
+		return errors.New("report.token_file: the token would be sent in clear text; use https in report.url, or a loopback address")
+	}
 	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // resolvePaths makes relative paths relative to the config file.
 func (c *Config) resolvePaths() {
 	base := filepath.Dir(c.File)
-	for _, p := range []*string{&c.Log.Dir, &c.Paths.Modules, &c.Paths.State, &c.Source.Dir, &c.Source.SSHKey, &c.Notify.Config} {
+	for _, p := range []*string{&c.Log.Dir, &c.Paths.Modules, &c.Paths.State, &c.Source.Dir, &c.Source.SSHKey, &c.Notify.Config, &c.Report.TokenFile, &c.Report.CAFile} {
 		if *p != "" && !filepath.IsAbs(*p) {
 			*p = filepath.Join(base, *p)
 		}
