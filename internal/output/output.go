@@ -103,7 +103,11 @@ func buildRow(b runner.BuildResult) row {
 		if b.Tests == runner.TestsSkipped {
 			extra = ", tests skipped"
 		}
-		r.detail = fmt.Sprintf("%s  (%s, %s%s)", short(b.Revision), b.Module, notify.Took(time.Duration(b.DurationMS)*time.Millisecond), extra)
+		rev := short(b.Revision)
+		if b.Modified != nil && *b.Modified {
+			rev += " (modified tree)"
+		}
+		r.detail = fmt.Sprintf("%s  (%s, %s%s)", rev, b.Module, notify.Took(time.Duration(b.DurationMS)*time.Millisecond), extra)
 	case runner.StatusFailed:
 		r.detail = b.Stage + ": " + b.Error
 		if b.Attempts > 0 {

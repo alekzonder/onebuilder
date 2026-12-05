@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ type runOptions struct {
 	rebuild bool
 	noTest  bool
 	dryRun  bool
+	from    string
 	wait    time.Duration
 	format  string
 }
@@ -39,6 +41,12 @@ that file of the fetched commit. When the file changed since an artifact was
 built, the build runs whatever its "watch" says. A file that cannot be used
 is reported once and nothing of the config is built until it is fixed.
 
+With --from <dir> the builds named by --build are built from a git working
+tree on disk, uncommitted changes included, at the commit of its HEAD. The
+directory must be the root of the tree; nothing in it is changed, and the
+clone and the state of the config are left alone. A build made from a tree
+with uncommitted changes is marked "modified tree".
+
 A config that another run is working on is skipped (LOCKED); that is not an
 error. A commit whose build failed fail_attempts times is not tried again
 until there is a new commit, --retry, --build or --rebuild.`
@@ -48,6 +56,7 @@ const runExample = `  onebuilder
   onebuilder --dry-run
   onebuilder -c /etc/onebuilder/myapp.yaml --build api --build worker
   onebuilder --build myapp/api
+  onebuilder -c /etc/onebuilder/myapp.yaml --build api --from .
   onebuilder -c /etc/onebuilder/myapp.yaml --rebuild
   onebuilder --retry -o json`
 
@@ -55,6 +64,7 @@ func addRunFlags(cmd *cobra.Command, o *runOptions) {
 	cmd.Flags().StringArrayVar(&o.builds, "build", nil, "run only this build, without the checks that would skip it; <build> with one config, <config>/<build> with several; repeatable")
 	cmd.Flags().BoolVar(&o.rebuild, "rebuild", false, "run every enabled build, without the checks that would skip it")
 	cmd.Flags().BoolVar(&o.noTest, "no-test", false, "skip the tests of the builds named by --build")
+	cmd.Flags().StringVar(&o.from, "from", "", "build from this directory as it is on disk, uncommitted changes included; needs --build")
 	cmd.Flags().BoolVar(&o.retry, "retry", false, "try again the builds that gave up on their commit")
 	cmd.Flags().BoolVar(&o.dryRun, "dry-run", false, "fetch and decide, but run no tests, build nothing and notify nobody")
 	cmd.Flags().DurationVar(&o.wait, "wait", 0, "wait this long for a config another run is working on, e.g. 10m (default: skip it)")
@@ -81,6 +91,26 @@ func checkFormat(format string) error {
 	if format != "text" && format != "json" {
 		return fmt.Errorf("unknown output format %q (expected text or json)", format)
 	}
+	return nil
+}
+
+// checkFrom checks the flags that go with --from and makes its path
+// absolute.
+func checkFrom(o *runOptions) error {
+	if o.from == "" {
+		return nil
+	}
+	if len(o.builds) == 0 {
+		return errors.New("--from needs --build: name the builds to build from the directory")
+	}
+	if o.rebuild || o.retry || o.dryRun {
+		return errors.New("--from cannot be used with --rebuild, --retry or --dry-run")
+	}
+	abs, err := filepath.Abs(o.from)
+	if err != nil {
+		return fmt.Errorf("--from %s: %w", o.from, err)
+	}
+	o.from = abs
 	return nil
 }
 
@@ -165,6 +195,9 @@ func (a *app) run(ctx context.Context, o *runOptions) error {
 	for _, e := range errs {
 		a.warn("%v", e)
 	}
+	if err := checkFrom(o); err != nil {
+		return err
+	}
 	if o.rebuild && len(o.builds) > 0 {
 		return errors.New("--rebuild cannot be used with --build: --rebuild runs every enabled build, --build only the named ones")
 	}
@@ -175,7 +208,10 @@ func (a *app) run(ctx context.Context, o *runOptions) error {
 	if err != nil {
 		return err
 	}
-	opts := runner.Options{Retry: o.retry, DryRun: o.dryRun, Wait: o.wait, Rebuild: o.rebuild, NoTest: o.noTest}
+	if o.from != "" && len(only) > 1 {
+		return errors.New("--from builds one config at a time; the --build values name several")
+	}
+	opts := runner.Options{Retry: o.retry, DryRun: o.dryRun, Wait: o.wait, Rebuild: o.rebuild, NoTest: o.noTest, From: o.from}
 	results, failed := a.runConfigs(ctx, cfgs, only, opts, false)
 	if err := output.Write(a.stdout, o.format, results); err != nil {
 		return err

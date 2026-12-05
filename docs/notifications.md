@@ -66,6 +66,15 @@ took: 2m 41s
 whose tests were skipped has the line `tests: skipped (--no-test)` right
 before `took`.
 
+A [build from a directory](/how-it-decides#builds-from-a-directory) has the
+line `source:` with the directory right after `revision`, marked when its
+tree held uncommitted changes:
+
+```
+revision: a1b2c3d fix login redirect
+source: /home/dev/work/myapp (modified tree)
+```
+
 ### A failure
 
 ```
@@ -81,7 +90,11 @@ ok   pkg/a
 FAIL: TestLogin (0.02s)
 ```
 
-`stage` is `diff`, `checkout`, `test` or `build`. A `BUILD GAVE UP` message is the
+`stage` is `diff`, `checkout`, `test` or `build`; for a build from a
+directory also `current`, when the module cannot read the current artifact.
+A failure that is not counted, that of a
+[build from a directory](/how-it-decides#builds-from-a-directory), has no
+`attempt:` line. A `BUILD GAVE UP` message is the
 same with the last attempt's number and ends with
 
 ```

@@ -86,6 +86,10 @@ func (s *Store) SetCached(build, rev string) error {
 	return s.write("cache", build, []byte(rev+"\n"))
 }
 
+// ClearCached forgets that the build had nothing to do: the next run asks
+// its module.
+func (s *Store) ClearCached(build string) error { return s.remove("cache", build) }
+
 // Failure returns the failure memory of the build, or nil.
 func (s *Store) Failure(build string) *Failure {
 	var f Failure

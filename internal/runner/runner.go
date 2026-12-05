@@ -46,7 +46,15 @@ type run struct {
 	subject string
 	// modified: the tree of the build holds uncommitted changes.
 	modified bool
+	// srcDir is the tree the builds are made from: the clone, or the
+	// directory of a build from a directory.
+	srcDir string
 }
+
+// remembers tells whether the run reads and writes the memory of failures,
+// blocked builds and the cache: a dry run and a build from a directory do
+// not.
+func (x *run) remembers() bool { return !x.opts.DryRun && x.opts.From == "" }
 
 // send notifies about an event of the kind (config.OnSuccess or
 // config.OnFailure) unless the config or a dry run says not to.
@@ -116,16 +124,12 @@ func LoadModules(ctx context.Context, cfg *config.Config, builds []*config.Build
 // cannot be used are in the result.
 func (r *Runner) Run(ctx context.Context, cfg *config.Config, o Options) (_ *ConfigResult, retErr error) {
 	res := &ConfigResult{Config: cfg.Name, Builds: []BuildResult{}}
-	x := &run{r: r, cfg: cfg, opts: o}
-	inRepo := cfg.Source.BuildsFile != ""
-	var builds []*config.Build
-	if !inRepo {
-		// The builds are known: what is wrong with them is told before
-		// anything is locked or fetched.
-		var err error
-		if builds, err = x.prepare(ctx); err != nil {
-			return nil, err
-		}
+	x := &run{r: r, cfg: cfg, opts: o, srcDir: cfg.SourceDir()}
+	// What is wrong with the builds known before the fetch is told before
+	// anything is locked.
+	builds, err := x.early(ctx)
+	if err != nil {
+		return nil, err
 	}
 	unlock, err := state.Lock(ctx, cfg.StateDir(), o.Wait)
 	if errors.Is(err, state.ErrLocked) {
@@ -141,16 +145,20 @@ func (r *Runner) Run(ctx context.Context, cfg *config.Config, o Options) (_ *Con
 	defer func() { x.finish(ctx, res, retErr) }()
 
 	x.store = &state.Store{Dir: cfg.StateDir()}
-	x.repo = &source.Repo{
-		URL: cfg.Source.URL, Ref: cfg.Source.Ref, Dir: cfg.SourceDir(),
-		SSHKey: cfg.Source.SSHKey, Timeout: time.Duration(cfg.Source.Timeout),
-	}
-	if err := x.sync(ctx, res); err != nil || res.SourceError != "" {
-		return res, err
-	}
-	if inRepo {
-		if builds, err = x.repoBuilds(ctx, res); err != nil || res.BuildsError != "" {
+	if o.From != "" {
+		res.Revision = x.rev
+	} else {
+		x.repo = &source.Repo{
+			URL: cfg.Source.URL, Ref: cfg.Source.Ref, Dir: cfg.SourceDir(),
+			SSHKey: cfg.Source.SSHKey, Timeout: time.Duration(cfg.Source.Timeout),
+		}
+		if err := x.sync(ctx, res); err != nil || res.SourceError != "" {
 			return res, err
+		}
+		if cfg.Source.BuildsFile != "" {
+			if builds, err = x.repoBuilds(ctx, res); err != nil || res.BuildsError != "" {
+				return res, err
+			}
 		}
 	}
 	for _, b := range builds {
@@ -162,6 +170,19 @@ func (r *Runner) Run(ctx context.Context, cfg *config.Config, o Options) (_ *Con
 		res.Builds = append(res.Builds, *result)
 	}
 	return res, nil
+}
+
+// early gives the builds that are known before the repository is fetched:
+// those of a directory, or those of the config. Builds kept in the
+// repository are not known yet (nil).
+func (x *run) early(ctx context.Context) ([]*config.Build, error) {
+	switch {
+	case x.opts.From != "":
+		return x.fromDir(ctx)
+	case x.cfg.Source.BuildsFile == "":
+		return x.prepare(ctx)
+	}
+	return nil, nil
 }
 
 // prepare picks the builds of the run among the builds of x.cfg and finds

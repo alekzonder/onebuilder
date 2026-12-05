@@ -73,7 +73,7 @@ type job struct {
 	testsSkipped bool
 }
 
-func (j *job) dir() string { return filepath.Join(j.x.cfg.SourceDir(), filepath.FromSlash(j.b.Dir)) }
+func (j *job) dir() string { return filepath.Join(j.x.srcDir, filepath.FromSlash(j.b.Dir)) }
 
 func (j *job) env() []string {
 	keys := make([]string, 0, len(j.b.Env))
@@ -125,8 +125,8 @@ func (j *job) stages(ctx context.Context) error {
 	if err := j.openLog(); err != nil {
 		return err
 	}
-	if err := j.x.repo.Checkout(ctx, j.x.rev); err != nil {
-		return j.fail(ctx, StageCheckout, err.Error(), "")
+	if done, err := j.checkout(ctx); done || err != nil {
+		return err
 	}
 	if done, err := j.test(ctx); done || err != nil {
 		return err
@@ -171,7 +171,7 @@ func (j *job) current(ctx context.Context) (bool, error) {
 	x := j.x
 	req := module.CurrentRequest{
 		Config: x.cfg.Name, Build: j.b.Name, Params: j.b.Params,
-		Dir: j.dir(), SourceDir: x.cfg.SourceDir(),
+		Dir: j.dir(), SourceDir: x.srcDir,
 	}
 	resp, err := modules.Current(ctx, j.info, req, modules.Call{Timeout: currentTimeout, Env: j.env()})
 	if ctx.Err() != nil {
@@ -183,6 +183,11 @@ func (j *job) current(ctx context.Context) (bool, error) {
 		msg = err.Error()
 	case resp.Error != nil:
 		msg = resp.Error.Message
+	}
+	if msg != "" && x.opts.From != "" {
+		// Nothing tells about a lasting block of a build from a
+		// directory: this build failed.
+		return true, j.fail(ctx, "current", msg, "")
 	}
 	if msg != "" {
 		j.res.Status, j.res.Stage, j.res.Error = StatusBlocked, "current", msg
@@ -201,7 +206,7 @@ func (j *job) current(ctx context.Context) (bool, error) {
 	}
 	j.art = resp.Artifact
 	j.res.Version = j.currentVersion()
-	if x.opts.DryRun {
+	if !x.remembers() {
 		return false, nil
 	}
 	was, err := x.store.ClearBlocked(j.b.Name)
@@ -285,6 +290,15 @@ func (j *job) test(ctx context.Context) (bool, error) {
 	}
 	// What the tests left must not get into the artifact: it carries the
 	// commit it was built from.
+	return j.checkout(ctx)
+}
+
+// checkout puts the clone at the commit of the run. A directory is built
+// as it is: nothing in it is changed.
+func (j *job) checkout(ctx context.Context) (bool, error) {
+	if j.x.opts.From != "" {
+		return false, nil
+	}
 	if err := j.x.repo.Checkout(ctx, j.x.rev); err != nil {
 		return true, j.fail(ctx, StageCheckout, err.Error(), "")
 	}
@@ -306,7 +320,7 @@ func (j *job) runTest(ctx context.Context, out io.Writer) string {
 		"ONEBUILDER_BUILD="+j.b.Name,
 		"ONEBUILDER_VERSION="+j.version,
 		"ONEBUILDER_REVISION="+x.rev,
-		"ONEBUILDER_SOURCE="+x.cfg.SourceDir(),
+		"ONEBUILDER_SOURCE="+x.srcDir,
 	)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
@@ -335,7 +349,7 @@ func (j *job) publish(ctx context.Context) error {
 		req := module.BuildRequest{
 			Config: x.cfg.Name, Build: j.b.Name, Params: j.b.Params,
 			Version: j.version, Revision: x.rev, Modified: x.modified,
-			SourceDir: x.cfg.SourceDir(), Dir: j.dir(),
+			SourceDir: x.srcDir, Dir: j.dir(),
 		}
 		resp, err := modules.Build(ctx, j.info, req, modules.Call{Timeout: j.b.Timeout, Env: j.env(), Stderr: out})
 		switch {
@@ -366,6 +380,9 @@ func (j *job) info4notify() notify.BuildInfo {
 	if j.art != nil {
 		i.PrevVersion, i.PrevRevision = j.art.Version, j.art.Revision
 	}
+	if x.opts.From != "" {
+		i.SourceDir, i.Modified = x.srcDir, x.modified
+	}
 	return i
 }
 
@@ -375,10 +392,7 @@ func (j *job) built(ctx context.Context, art *module.Artifact) error {
 	j.res.Status, j.res.Version, j.res.Ref = StatusBuilt, j.version, art.Ref
 	modified := x.modified
 	j.res.Modified = &modified
-	if err := x.store.ClearFailure(j.b.Name); err != nil {
-		return err
-	}
-	if err := x.store.SetCached(j.b.Name, x.rev); err != nil {
+	if err := j.rememberBuilt(); err != nil {
 		return err
 	}
 	i := j.info4notify()
@@ -391,6 +405,20 @@ func (j *job) built(ctx context.Context, art *module.Artifact) error {
 	return nil
 }
 
+// rememberBuilt forgets the failures of the build and caches the commit. A
+// build from a directory only drops the cache, so the next run asks the
+// module what is published.
+func (j *job) rememberBuilt() error {
+	st := j.x.store
+	if j.x.opts.From != "" {
+		return st.ClearCached(j.b.Name)
+	}
+	if err := st.ClearFailure(j.b.Name); err != nil {
+		return err
+	}
+	return st.SetCached(j.b.Name, j.x.rev)
+}
+
 // fail records a failed stage and counts it against the commit. The first
 // failure of a commit and the last attempt are told about; the attempts in
 // between are only in the log.
@@ -400,16 +428,23 @@ func (j *job) fail(ctx context.Context, stage, errText, output string) error {
 	// The version in a result is one that exists; this build made none.
 	j.res.Version = ""
 	j.res.Output = notify.Tail(output, notify.OutputLines, notify.OutputChars)
+	i := j.info4notify()
+	i.Stage, i.Error = stage, errText
+	if j.b.NotifyOutput {
+		i.Output = output
+	}
+	if x.opts.From != "" {
+		// A build from a directory is not counted against a commit:
+		// every failure is told about.
+		x.send(ctx, config.OnFailure, notify.Failed(i))
+		return nil
+	}
 	f, err := x.store.AddFailure(j.b.Name, x.rev, stage, x.r.now())
 	if err != nil {
 		return err
 	}
 	j.res.Attempt, j.res.Attempts = f.Attempts, j.b.FailAttempts
-	i := j.info4notify()
-	i.Stage, i.Error, i.Attempt, i.Attempts = stage, errText, f.Attempts, j.b.FailAttempts
-	if j.b.NotifyOutput {
-		i.Output = output
-	}
+	i.Attempt, i.Attempts = f.Attempts, j.b.FailAttempts
 	switch {
 	case f.Attempts == j.b.FailAttempts && j.b.FailAttempts > 1:
 		x.send(ctx, config.OnFailure, notify.GaveUp(i))

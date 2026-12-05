@@ -77,6 +77,24 @@ func TestCacheRoundTrip(t *testing.T) {
 	}
 }
 
+func TestClearCached(t *testing.T) {
+	s := &Store{Dir: t.TempDir()}
+	if err := s.ClearCached("api"); err != nil {
+		t.Fatalf("clearing nothing: %v", err)
+	}
+	for _, b := range []string{"api", "worker"} {
+		if err := s.SetCached(b, "abc123"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.ClearCached("api"); err != nil || s.Cached("api") != "" {
+		t.Fatalf("err %v, cached %q", err, s.Cached("api"))
+	}
+	if got := s.Cached("worker"); got != "abc123" {
+		t.Fatalf("another build's cache = %q", got)
+	}
+}
+
 func TestAddFailureCounts(t *testing.T) {
 	s := &Store{Dir: t.TempDir()}
 	if s.Failure("api") != nil {

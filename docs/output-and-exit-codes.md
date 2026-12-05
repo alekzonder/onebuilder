@@ -8,7 +8,7 @@ title: Output and exit codes
 |---|---|
 | `0` | everything was built, or there was nothing to do. A config another run is working on (`LOCKED`) is not an error |
 | `1` | at least one build failed, gave up or is blocked, a repository cannot be fetched, or the builds file of a repository cannot be used |
-| `2` | onebuilder could not do its job: bad arguments, a config that cannot be loaded, a missing or incompatible module, params a module does not accept, an interrupted run. The reason is on stderr. With `source.builds_file` a module or params problem of an enabled build is a problem of the builds file: code `1` |
+| `2` | onebuilder could not do its job: bad arguments, a config that cannot be loaded, a missing or incompatible module, params a module does not accept, an interrupted run, a directory of `--from` that is not the root of a git working tree or whose builds file cannot be used. The reason is on stderr. With `source.builds_file` a module or params problem of an enabled build is a problem of the builds file: code `1` |
 
 When one config of several cannot be used, the others still run and the
 exit code is `2`.
@@ -34,7 +34,7 @@ FAILED   gone              source: git fetch: ... Could not resolve host
 
 | Word | Meaning | Then |
 |---|---|---|
-| `BUILT` | a version was published | the new version, the commit, the module, how long it took; `tests skipped` when `--no-test` skipped the tests |
+| `BUILT` | a version was published | the new version, the commit (`(modified tree)` after it when the tree held uncommitted changes), the module, how long it took; `tests skipped` when `--no-test` skipped the tests |
 | `SKIP` | nothing to do | the current version, why |
 | `FAILED` | a stage failed | the stage and the error, the attempt, the last 5 lines of its output |
 | `GAVE UP` | the commit failed `fail_attempts` times and is not tried | which stage, at which commit |
@@ -43,6 +43,14 @@ FAILED   gone              source: git fetch: ... Could not resolve host
 | `LOCKED` | the config is being worked on by another run | |
 | `FAILED <config>` with `source:` | the repository cannot be fetched | the error of git |
 | `FAILED <config>` with `builds:` | the [builds file of the repository](/configuration#builds-in-the-repository) cannot be used; nothing of the config is built | the file, the commit and the error |
+
+A [build from a directory](/how-it-decides#builds-from-a-directory) with
+uncommitted changes is marked after its commit:
+
+```console
+$ onebuilder -c /etc/onebuilder/myapp.yaml --build api --from .
+BUILT  myapp/api  16  a1b2c3d (modified tree)  (docker, 1m 12s)
+```
 
 A build skipped because an earlier run already found nothing to do at this
 commit shows no version (`nothing to do at a1b2c3d`): its module is not
@@ -157,8 +165,8 @@ URL, as written in the config, with these headers:
 | `format` | the version of the report format, `1` |
 | `config` | the name of the config |
 | `revision`, `subject` | the commit the run looked at and the first line of its message |
-| `source` | `repository` for a run of the repository |
-| `complete` | `true` when the run looked at every enabled build of the config, `false` with `--build` |
+| `source` | `repository` for a run of the repository, `directory` for a [build from a directory](/how-it-decides#builds-from-a-directory) (`--from`); `revision` and `subject` are then those of the directory's `HEAD` |
+| `complete` | `true` when the run looked at every enabled build of the config, `false` with `--build` (and so with `--from`) |
 | `builds_error` | only when set: why the builds file of the repository cannot be used at `revision`; `builds` is `[]` then |
 | `builds` | one entry per build the run looked at |
 
@@ -175,8 +183,9 @@ from the last report that was made. An outcome is one of `ok` (`built` or
 `skipped`), `failed`, `gave_up` and `blocked`: a build that goes from `built`
 to `skipped`, or from attempt 1 to attempt 2, changes nothing. The last report
 counts whether it was delivered or is still waiting, so a receiver that is
-down does not cause a new report on every run. A run with `--build` compares
-and updates only its builds. No report is made with `--dry-run`, by
+down does not cause a new report on every run. A run with `--build` or `--from` compares
+and updates only its builds; a run with `--from` sends its report by the same
+rules. No report is made with `--dry-run`, by
 `onebuilder status`, when the config is locked, and when the repository cannot
 be fetched.
 

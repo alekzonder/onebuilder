@@ -61,6 +61,46 @@ skipped (--no-test)`, the result of the build has `"tests": "skipped"`, and
 the notification has the line `tests: skipped (--no-test)`. A build without a
 `test` command skipped nothing and carries no mark.
 
+## Builds from a directory
+
+`--from <dir>` builds the builds named by `--build` from a git working tree
+on disk instead of onebuilder's clone. It needs `--build`, works on one
+config at a time and cannot be combined with `--rebuild`, `--retry` or
+`--dry-run`; `--no-test` is allowed.
+
+- `<dir>` must be the root of a git working tree; anything else is an error
+  that names the root (exit code `2`).
+- The revision of the run is the `HEAD` of the directory, with the subject
+  of that commit. The tree is `modified` when `git status --porcelain` is
+  not empty: a changed or staged file, or an untracked file that is not
+  ignored. `source.ref` is not used: the branch of the directory is not
+  checked.
+- With `source.builds_file` the builds are read from that file in the
+  directory as it is on disk. A file that is missing or cannot be used is an
+  error of the run (exit code `2`): nothing is locked, built or reported.
+- The module gets the directory as its source directory. Nothing in the
+  directory is changed: git only reads (`rev-parse`, `log`, `status`, with
+  `--no-optional-locks`), nothing is checked out or cleaned, before or after
+  the tests. The clone is not used.
+- The version is the next free one, as always.
+- The run takes the same lock as any run of the config; `--wait` works as
+  usual.
+- The run reads no state and keeps none: no failure count, no blocked mark,
+  no "nothing to do" cache. The one thing it changes is the cache entry of
+  each build it published, which it removes, so that the next run asks the
+  module. Besides that only the lock and `report.json` are touched.
+- Notifications are about the build alone: `BUILT`, or `BUILD FAILED`
+  (also when the module cannot read the current artifact). A failure is not
+  counted, so its message has no `attempt:` line. `BUILD GAVE UP`, `BLOCKED`,
+  `UNBLOCKED` and `BUILDS FILE ...` are not sent.
+
+The next normal run looks at the artifact as usual. While the branch is at
+the commit it was built from, the build is skipped: `already built from
+a1b2c3d (modified tree)`. A commit that touches the build's paths builds it
+from the branch and replaces the manual build. An artifact built from a
+commit that is not in the repository (one that was never pushed) is
+rebuilt: `revision a1b2c3d of the artifact is not in the repository`.
+
 ## Versions
 
 A version is a positive number. The next version is the version of the last
@@ -83,7 +123,7 @@ all of it can be deleted:
 |---|---|---|
 | `lock` | one run at a time | created again |
 | `src/` (or `source.dir`) | the clone | cloned again |
-| `cache/<build>` | the revision at which the build had nothing to do | the module is asked once more |
+| `cache/<build>` | the revision at which the build had nothing to do; removed by a build from a directory | the module is asked once more |
 | `failed/<build>.json` | the revision that failed, how often, at which stage | a broken commit is tried `fail_attempts` more times |
 | `blocked/<build>.json`, `failed/_source.json`, `failed/_builds.json` | since when something is unreachable or the builds file is broken | one more notification about it |
 | `report.json` | the outcomes last reported, the reports not delivered yet | one extra or one lost report |

@@ -21,12 +21,16 @@ func (b BuildResult) reportBuild() runreport.Build {
 
 // composeReport makes the report of the run from its result.
 func (x *run) composeReport(res *ConfigResult) *runreport.Report {
+	src := runreport.SourceRepository
+	if x.opts.From != "" {
+		src = runreport.SourceDirectory
+	}
 	r := &runreport.Report{
 		Format:      runreport.Format,
 		Config:      res.Config,
 		Revision:    res.Revision,
 		Subject:     x.subject,
-		Source:      runreport.SourceRepository,
+		Source:      src,
 		Complete:    len(x.opts.Only) == 0,
 		BuildsError: res.BuildsError,
 		Builds:      []runreport.Build{},

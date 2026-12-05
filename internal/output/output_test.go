@@ -69,6 +69,23 @@ func TestWriteTextTestsSkipped(t *testing.T) {
 	}
 }
 
+func TestWriteTextModifiedTree(t *testing.T) {
+	yes, no := true, false
+	res := []*runner.ConfigResult{{Config: "myapp", Builds: []runner.BuildResult{
+		{Config: "myapp", Build: "api", Module: "docker", Status: runner.StatusBuilt, Version: "16", Revision: "a1b2c3d4e5f6", DurationMS: 72000, Modified: &yes},
+		{Config: "myapp", Build: "web", Module: "docker", Status: runner.StatusBuilt, Version: "4", Revision: "a1b2c3d4e5f6", DurationMS: 72000, Modified: &no},
+	}}}
+	var out bytes.Buffer
+	if err := Write(&out, "text", res); err != nil {
+		t.Fatal(err)
+	}
+	want := "BUILT  myapp/api  16  a1b2c3d (modified tree)  (docker, 1m 12s)\n" +
+		"BUILT  myapp/web  4   a1b2c3d  (docker, 1m 12s)\n"
+	if !strings.HasPrefix(out.String(), want) {
+		t.Fatalf("got:\n%s\nwant:\n%s", out.String(), want)
+	}
+}
+
 func TestWriteTextDryRunAndEmpty(t *testing.T) {
 	var out bytes.Buffer
 	res := []*runner.ConfigResult{{Config: "app", Builds: []runner.BuildResult{

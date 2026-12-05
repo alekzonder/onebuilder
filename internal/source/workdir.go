@@ -32,7 +32,13 @@ func OpenWorkdir(ctx context.Context, dir string, timeout time.Duration) (*Workd
 	}
 	r := &Repo{Timeout: timeout}
 	git := func(args ...string) (string, error) {
-		return r.git(ctx, root, append([]string{"--no-optional-locks"}, args...)...)
+		out, err := r.git(ctx, root, append([]string{"--no-optional-locks"}, args...)...)
+		if err != nil && ctx.Err() == nil {
+			// The error is named after the first argument: name the
+			// command instead.
+			err = errors.New(strings.Replace(err.Error(), "git --no-optional-locks:", "git "+args[0]+":", 1))
+		}
+		return out, err
 	}
 	top, err := git("rev-parse", "--show-toplevel")
 	if err != nil {

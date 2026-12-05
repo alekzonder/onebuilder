@@ -53,6 +53,9 @@ const rootExample = `  # build what changed in every config
   # build one build now, whatever changed
   onebuilder -c /etc/onebuilder/myapp.yaml --build api
 
+  # build it from a working tree, uncommitted changes included
+  onebuilder -c /etc/onebuilder/myapp.yaml --build api --from .
+
   # check the configs without building anything
   onebuilder validate
 

@@ -77,6 +77,12 @@ func (x *run) readBuilds(ctx context.Context) (*config.Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	return x.useBuilds(ctx, data)
+}
+
+// useBuilds gives the config with the builds of a builds file and finds
+// the modules of its enabled builds.
+func (x *run) useBuilds(ctx context.Context, data []byte) (*config.Config, error) {
 	builds, err := x.cfg.ParseBuilds(data)
 	if err != nil {
 		return nil, err

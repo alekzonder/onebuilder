@@ -30,6 +30,15 @@ func TestOpenWorkdirClean(t *testing.T) {
 	}
 }
 
+func TestOpenWorkdirTimeoutNamesCommand(t *testing.T) {
+	u := newUpstream(t)
+	u.commit("one", map[string]string{"a.txt": "a"})
+	_, err := OpenWorkdir(ctx, u.dir, time.Nanosecond)
+	if err == nil || !strings.HasPrefix(err.Error(), "git rev-parse: no answer within") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
 func TestOpenWorkdirModified(t *testing.T) {
 	u := newUpstream(t)
 	u.commit("one", map[string]string{"a.txt": "a", "b.txt": "b", ".gitignore": "*.log\n"})

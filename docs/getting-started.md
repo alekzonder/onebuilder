@@ -207,12 +207,46 @@ cp examples/cron/onebuilder /etc/cron.d/onebuilder
 A run that is still building when the next one starts is not a problem: the
 second run finds the config locked, prints `LOCKED` and exits with `0`.
 
+## When the pipeline is broken
+
+When the build cannot wait for a commit (the repository is unreachable, a
+fix is not pushed yet), build it from a working tree on the host that has
+the config:
+
+```console
+$ cd ~/work/myapp
+$ onebuilder -c /etc/onebuilder/myapp.yaml --build api --from .
+BUILT  myapp/api  16  a1b2c3d (modified tree)  (docker, 1m 12s)
+
+1 build: 1 built, 0 skipped, 0 failed
+```
+
+The tree is built as it is on disk, uncommitted changes included, at the
+commit of its `HEAD`. It needs what a normal run needs: the config,
+`docker` and `docker login` to the registry for the `docker` module. The
+directory must be the root of the git working tree. Nothing in it is
+changed: nothing is checked out, cleaned or fetched, and the tests run in it
+as they are. `--no-test` skips them.
+
+A build from a tree with uncommitted changes is marked `(modified tree)`:
+in the output, in the `BUILT` notification (`source: <dir> (modified
+tree)`), in `onebuilder status` and in the artifact itself (the docker
+module labels the image `io.onebuilder.modified=true`). The version is the
+next free one, as always.
+
+The next normal run sees the artifact built from `a1b2c3d` and skips the
+build while the branch stays at that commit (`already built from a1b2c3d
+(modified tree)`). The next commit that touches the build's paths builds it
+from the branch and replaces the manual build. See
+[Builds from a directory](/how-it-decides#builds-from-a-directory).
+
 ## Day to day
 
 ```sh
 onebuilder status                       # what is published, what is waiting
 onebuilder --build myapp/api            # build one build now, whatever changed
 onebuilder --build myapp/api --no-test  # the same, without its tests
+onebuilder --build myapp/api --from .   # build it from this working tree
 onebuilder --rebuild                    # build every enabled build now
 onebuilder --retry                      # try again what gave up
 onebuilder paths                        # where everything is

@@ -93,6 +93,10 @@ type Options struct {
 	// Rebuild runs every enabled build without the checks that would
 	// skip it.
 	Rebuild bool
+	// From is the absolute path of a working tree to build the builds
+	// named by Only from, as it is on disk: the clone is not fetched and
+	// the state of the config is neither read nor written.
+	From string
 }
 
 // forced says by which flag the build runs without the checks that would

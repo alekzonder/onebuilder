@@ -43,6 +43,10 @@ type BuildInfo struct {
 	Attempt, Attempts    int
 	// TestsSkipped tells that --no-test skipped the tests of the build.
 	TestsSkipped bool
+	// SourceDir is the directory a build from a directory was built from,
+	// Modified whether its tree held uncommitted changes.
+	SourceDir string
+	Modified  bool
 }
 
 func short(rev string) string {
@@ -71,6 +75,13 @@ func Built(i BuildInfo) Message {
 		artifact = i.Version
 	}
 	lines := []string{"artifact: " + artifact, "module: " + i.Module, i.revisionLine()}
+	if i.SourceDir != "" {
+		src := "source: " + i.SourceDir
+		if i.Modified {
+			src += " (modified tree)"
+		}
+		lines = append(lines, src)
+	}
 	if i.PrevVersion != "" {
 		prev := "previous: " + i.PrevVersion
 		if i.PrevRevision != "" {
@@ -85,14 +96,14 @@ func Built(i BuildInfo) Message {
 	return Message{Level: LevelOK, Title: "BUILT " + i.name() + " " + i.Version, Text: strings.Join(lines, "\n")}
 }
 
+// failureLines describe a failure; a failure that is not counted (a build
+// from a directory) has no attempt line.
 func failureLines(i BuildInfo) []string {
-	return []string{
-		"module: " + i.Module,
-		i.revisionLine(),
-		"stage: " + i.Stage,
-		fmt.Sprintf("attempt: %d of %d", i.Attempt, i.Attempts),
-		"error: " + oneLine(i.Error),
+	lines := []string{"module: " + i.Module, i.revisionLine(), "stage: " + i.Stage}
+	if i.Attempts > 0 {
+		lines = append(lines, fmt.Sprintf("attempt: %d of %d", i.Attempt, i.Attempts))
 	}
+	return append(lines, "error: "+oneLine(i.Error))
 }
 
 func withOutput(lines []string, output string) []string {

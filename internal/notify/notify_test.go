@@ -49,6 +49,24 @@ func TestBuiltTextTestsSkipped(t *testing.T) {
 	}
 }
 
+func TestBuiltTextFromDirectory(t *testing.T) {
+	i := info()
+	i.SourceDir = "/home/dev/myapp"
+	want := "artifact: registry.example.com/myapp/api:13\n" +
+		"module: docker\n" +
+		"revision: a1b2c3d fix login redirect\n" +
+		"source: /home/dev/myapp\n" +
+		"previous: 12 (9f8e7d6)\n" +
+		"took: 2m 41s"
+	if m := Built(i); m.Text != want {
+		t.Fatalf("text:\n%s", m.Text)
+	}
+	i.Modified = true
+	if m := Built(i); !strings.Contains(m.Text, "\nsource: /home/dev/myapp (modified tree)\nprevious:") {
+		t.Fatalf("text:\n%s", m.Text)
+	}
+}
+
 func TestBuiltTextFirstVersion(t *testing.T) {
 	i := info()
 	i.PrevVersion, i.PrevRevision, i.Version, i.Ref, i.Subject = "", "", "1", "", ""
@@ -82,6 +100,20 @@ func TestFailedText(t *testing.T) {
 	i.Output = ""
 	if strings.Contains(Failed(i).Text, "output:") {
 		t.Fatal("no output, no heading")
+	}
+}
+
+func TestFailedTextWithoutAttempts(t *testing.T) {
+	i := failed()
+	i.Attempt, i.Attempts = 0, 0
+	want := "module: docker\n" +
+		"revision: a1b2c3d fix login redirect\n" +
+		"stage: test\n" +
+		"error: exit code 1\n" +
+		"output:\n" +
+		"ok   pkg/a\nFAIL: TestLogin (0.02s)"
+	if m := Failed(i); m.Title != "BUILD FAILED myapp/api" || m.Text != want {
+		t.Fatalf("title %q text:\n%s", m.Title, m.Text)
 	}
 }
 
