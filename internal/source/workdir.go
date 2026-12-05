@@ -63,7 +63,7 @@ func OpenWorkdir(ctx context.Context, dir string, timeout time.Duration) (*Workd
 	if w.Subject, err = git("log", "-1", "--format=%s", "HEAD"); err != nil {
 		return nil, err
 	}
-	status, err := git("status", "--porcelain")
+	status, err := git("status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
 		return nil, err
 	}

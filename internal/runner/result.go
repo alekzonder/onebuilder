@@ -94,8 +94,10 @@ type Options struct {
 	// skip it.
 	Rebuild bool
 	// From is the absolute path of a working tree to build the builds
-	// named by Only from, as it is on disk: the clone is not fetched and
-	// the state of the config is neither read nor written.
+	// named by Only from, as it is on disk: the clone is not fetched, and
+	// of the state of the config only the lock and the report file are
+	// touched, and after a published build its cache entry and its failure
+	// memory of the commit just built are removed.
 	From string
 }
 

@@ -44,15 +44,24 @@ func (x *run) composeReport(res *ConfigResult) *runreport.Report {
 // finish composes the report of the run when one is due, queues it and
 // delivers what is queued. It never fails the run.
 func (x *run) finish(ctx context.Context, res *ConfigResult, runErr error) {
-	if x.opts.DryRun || x.cfg.Report.URL == "" || ctx.Err() != nil {
+	if x.opts.DryRun || x.cfg.Report.URL == "" {
 		return
 	}
 	dir := x.cfg.StateDir()
 	mem := runreport.Load(dir)
-	if runErr == nil && res.SourceError == "" {
+	switch {
+	case runErr == nil && res.SourceError == "" && ctx.Err() == nil:
 		x.queueReport(mem, x.composeReport(res))
+	case x.published:
+		// Nothing reports what this run published: the outcomes are
+		// forgotten, so that the next run reports every build.
+		mem.Outcomes = map[string]string{}
+	case ctx.Err() != nil:
+		return
 	}
-	x.deliverReports(ctx, mem)
+	if ctx.Err() == nil {
+		x.deliverReports(ctx, mem)
+	}
 	if err := mem.Save(dir); err != nil {
 		x.r.Log.Warn("cannot save the run report state", "config", x.cfg.Name, "error", err.Error())
 	}

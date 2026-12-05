@@ -389,6 +389,7 @@ func (j *job) info4notify() notify.BuildInfo {
 // built records a published artifact.
 func (j *job) built(ctx context.Context, art *module.Artifact) error {
 	x := j.x
+	x.published = true
 	j.res.Status, j.res.Version, j.res.Ref = StatusBuilt, j.version, art.Ref
 	modified := x.modified
 	j.res.Modified = &modified
@@ -406,12 +407,19 @@ func (j *job) built(ctx context.Context, art *module.Artifact) error {
 }
 
 // rememberBuilt forgets the failures of the build and caches the commit. A
-// build from a directory only drops the cache, so the next run asks the
-// module what is published.
+// build from a directory drops the cache, so the next run asks the module
+// what is published, and forgets only the failures of the commit it built:
+// a run that gave up on that commit would not ask.
 func (j *job) rememberBuilt() error {
 	st := j.x.store
 	if j.x.opts.From != "" {
-		return st.ClearCached(j.b.Name)
+		if err := st.ClearCached(j.b.Name); err != nil {
+			return err
+		}
+		if f := st.Failure(j.b.Name); f != nil && f.Revision == j.x.rev {
+			return st.ClearFailure(j.b.Name)
+		}
+		return nil
 	}
 	if err := st.ClearFailure(j.b.Name); err != nil {
 		return err

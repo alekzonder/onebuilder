@@ -74,6 +74,20 @@ func TestOpenWorkdirModified(t *testing.T) {
 	}
 }
 
+func TestOpenWorkdirUntrackedShownAlways(t *testing.T) {
+	u := newUpstream(t)
+	u.commit("one", map[string]string{"a.txt": "a"})
+	u.git("config", "status.showUntrackedFiles", "no")
+	writeFile(t, filepath.Join(u.dir, "new.txt"), "n")
+	w, err := OpenWorkdir(ctx, u.dir, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !w.Modified {
+		t.Fatal("status.showUntrackedFiles=no hid an untracked file")
+	}
+}
+
 func TestOpenWorkdirPaths(t *testing.T) {
 	u := newUpstream(t)
 	u.commit("one", map[string]string{"sub/a.txt": "a"})

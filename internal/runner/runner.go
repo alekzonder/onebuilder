@@ -49,6 +49,8 @@ type run struct {
 	// srcDir is the tree the builds are made from: the clone, or the
 	// directory of a build from a directory.
 	srcDir string
+	// published: a build of this run published an artifact.
+	published bool
 }
 
 // remembers tells whether the run reads and writes the memory of failures,

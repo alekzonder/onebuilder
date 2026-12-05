@@ -125,6 +125,8 @@ func TestDeliverFileErrors(t *testing.T) {
 	}{
 		{"missing token", Target{URL: "http://127.0.0.1:1", TokenFile: missing}, "cannot read report.token_file"},
 		{"empty token", Target{URL: "http://127.0.0.1:1", TokenFile: writeFile(t, "t", " \n")}, "report.token_file is empty"},
+		{"two lines", Target{URL: "http://127.0.0.1:1", TokenFile: writeFile(t, "t2", "\n s3cr3t\nm0re \n")}, "the token file holds more than one line"},
+		{"carriage return", Target{URL: "http://127.0.0.1:1", TokenFile: writeFile(t, "t3", "s3cr3t\rm0re")}, "the token file holds more than one line"},
 		{"missing ca", Target{URL: "http://127.0.0.1:1", CAFile: missing}, "cannot read report.ca_file"},
 		{"bad ca", Target{URL: "http://127.0.0.1:1", CAFile: writeFile(t, "c", "not pem")}, "report.ca_file holds no PEM certificate"},
 	}
@@ -134,6 +136,9 @@ func TestDeliverFileErrors(t *testing.T) {
 			err := Deliver(context.Background(), c.t, nil)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("err = %v, want %q", err, c.want)
+			}
+			if strings.Contains(err.Error(), "s3cr3t") || strings.Contains(err.Error(), "m0re") {
+				t.Fatalf("the error holds the token: %v", err)
 			}
 		})
 	}

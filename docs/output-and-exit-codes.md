@@ -187,7 +187,9 @@ down does not cause a new report on every run. A run with `--build` or `--from` 
 and updates only its builds; a run with `--from` sends its report by the same
 rules. No report is made with `--dry-run`, by
 `onebuilder status`, when the config is locked, and when the repository cannot
-be fetched.
+be fetched. A run that published a build but ended in an error or was
+interrupted makes no report and forgets the outcomes of the last one, so the
+next run reports every build again.
 
 **Delivery.** Any `2xx` answer delivers a report; redirects are not followed.
 A report that cannot be delivered is kept (at most the 20 newest) and sent

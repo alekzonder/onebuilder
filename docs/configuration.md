@@ -263,14 +263,16 @@ described in [Output and exit codes](/output-and-exit-codes#run-report).
 | Key | Meaning |
 |---|---|
 | `url` | where the report is posted. `http://` or `https://` with a host; `${VAR}` is replaced as in `source.url`. It is never logged or printed |
-| `token_file` | a file holding a token, sent as `Authorization: Bearer <token>`. The file is read at every delivery, surrounding whitespace is removed, and it must not be empty. Keep it readable by its owner only (`chmod 600`) |
+| `token_file` | a file holding a token, sent as `Authorization: Bearer <token>`. The file is read at every delivery, surrounding whitespace is removed, and what is left must be one line, not empty. Keep it readable by its owner only (`chmod 600`) |
 | `ca_file` | PEM certificates trusted in addition to the system roots, for a receiver with a private CA |
 | `timeout` | how long one delivery may take; positive, default `10s` |
 
 A token is never sent in clear text: with `token_file`, `url` must be
 `https://`, or `http://` to `localhost` or a loopback address. `token_file`
 and `ca_file` need `url`. Redirects are not followed; any `2xx` answer is a
-delivery, every other answer is a failure.
+delivery, every other answer is a failure. `onebuilder validate` warns when
+`token_file` or `ca_file` cannot be read (it prints neither the token nor the
+URL).
 
 ```yaml
 report:

@@ -79,6 +79,9 @@ func readToken(file string) (string, error) {
 	if token == "" {
 		return "", errors.New("report.token_file is empty")
 	}
+	if strings.ContainsAny(token, "\r\n") {
+		return "", errors.New("the token file holds more than one line")
+	}
 	return token, nil
 }
 

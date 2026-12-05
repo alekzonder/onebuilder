@@ -43,9 +43,11 @@ is reported once and nothing of the config is built until it is fixed.
 
 With --from <dir> the builds named by --build are built from a git working
 tree on disk, uncommitted changes included, at the commit of its HEAD. The
-directory must be the root of the tree; nothing in it is changed, and the
-clone and the state of the config are left alone. A build made from a tree
-with uncommitted changes is marked "modified tree".
+directory must be the root of the tree; nothing in it is changed and the
+clone is not used. Of the state of the config only the lock and the report
+file are touched, and after a published build its cache entry and its failure
+memory of the commit just built are removed. A build made from a tree with
+uncommitted changes is marked "modified tree".
 
 A config that another run is working on is skipped (LOCKED); that is not an
 error. A commit whose build failed fail_attempts times is not tried again

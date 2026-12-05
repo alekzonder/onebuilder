@@ -226,7 +226,9 @@ commit of its `HEAD`. It needs what a normal run needs: the config,
 `docker` and `docker login` to the registry for the `docker` module. The
 directory must be the root of the git working tree. Nothing in it is
 changed: nothing is checked out, cleaned or fetched, and the tests run in it
-as they are. `--no-test` skips them.
+as they are. `--no-test` skips them. Files git ignores (`.env`, build
+output) are in the tree the module gets as well, and they do not make it
+modified.
 
 A build from a tree with uncommitted changes is marked `(modified tree)`:
 in the output, in the `BUILT` notification (`source: <dir> (modified
@@ -237,7 +239,10 @@ next free one, as always.
 The next normal run sees the artifact built from `a1b2c3d` and skips the
 build while the branch stays at that commit (`already built from a1b2c3d
 (modified tree)`). The next commit that touches the build's paths builds it
-from the branch and replaces the manual build. See
+from the branch and replaces the manual build. A fix that is committed
+locally but not pushed is a commit the repository does not have: the next
+scheduled run rebuilds the build from the branch, without the fix. Push the
+commit, or leave the fix uncommitted until it can be pushed. See
 [Builds from a directory](/how-it-decides#builds-from-a-directory).
 
 ## Day to day

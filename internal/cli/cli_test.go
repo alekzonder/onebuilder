@@ -309,6 +309,36 @@ func TestValidateWarnsMissingOnenotify(t *testing.T) {
 	}
 }
 
+func TestValidateWarnsUnreadableReportFiles(t *testing.T) {
+	s := newSite(t)
+	token := filepath.Join(s.root, "no-such.token")
+	ca := filepath.Join(s.root, "no-such-ca.pem")
+	url := "https://receiver.example.com/secret-path"
+	s.config("app", "", fmt.Sprintf("report: { url: %q, token_file: %q, ca_file: %q }\n", url, token, ca))
+	code, out, errOut := s.exec("validate", "-c", s.conf)
+	if code != 0 || !strings.Contains(out, "ok") {
+		t.Fatalf("code %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+	}
+	for _, want := range []string{"warning: ", "report.token_file " + token + " cannot be read", "report.ca_file " + ca + " cannot be read"} {
+		if !strings.Contains(errOut, want) {
+			t.Fatalf("stderr lacks %q:\n%s", want, errOut)
+		}
+	}
+	if strings.Contains(out+errOut, "secret-path") {
+		t.Fatalf("the url is printed:\n%s%s", out, errOut)
+	}
+
+	// A readable token file: no warning, and its value is never printed.
+	if err := os.WriteFile(token, []byte("s3cr3t-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.config("app", "", fmt.Sprintf("report: { url: %q, token_file: %q }\n", url, token))
+	code, out, errOut = s.exec("validate", "-c", s.conf)
+	if code != 0 || strings.Contains(errOut, "warning") || strings.Contains(out+errOut, "s3cr3t-token") {
+		t.Fatalf("code %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+	}
+}
+
 func TestPaths(t *testing.T) {
 	s := newSite(t)
 	file := s.config("app", "", "")

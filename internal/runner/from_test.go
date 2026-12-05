@@ -247,13 +247,14 @@ func TestFromFailureLeavesNoMemory(t *testing.T) {
 			t.Fatal("the failure was remembered")
 		}
 	})
-	t.Run("memory kept", func(t *testing.T) {
+	t.Run("failure of another commit kept", func(t *testing.T) {
 		e := newEnv(t, api())
-		rev := e.commit("first", map[string]string{"services/api/main.go": "1"})
+		e.commit("first", map[string]string{"services/api/main.go": "1"})
 		work := e.work()
 		st := &state.Store{Dir: e.stateDir()}
+		other := strings.Repeat("a", 40)
 		for i := 0; i < 3; i++ {
-			if _, err := st.AddFailure("api", rev, StageTest, e.now); err != nil {
+			if _, err := st.AddFailure("api", other, StageTest, e.now); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -269,6 +270,50 @@ func TestFromFailureLeavesNoMemory(t *testing.T) {
 			t.Fatalf("the failure memory changed: %v %s", err, now)
 		}
 	})
+}
+
+// A published build from a directory leaves the next ordinary run a skip,
+// also when the run had given up on that commit.
+func TestFromClearsGaveUp(t *testing.T) {
+	e, rc := reportEnv(t, failing())
+	rev := e.commit("broken", map[string]string{"services/api/check.sh": "exit 1"})
+	for i := 0; i < 3; i++ {
+		e.run(Options{})
+	}
+	if b := one(t, e.run(Options{}), "api"); b.Status != StatusGaveUp {
+		t.Fatalf("%+v", b)
+	}
+	before := rc.count()
+	work := e.work()
+	writeIn(t, work, "services/api/check.sh", "exit 0")
+	if b := one(t, e.run(Options{Only: []string{"api"}, From: work}), "api"); b.Status != StatusBuilt {
+		t.Fatalf("from: %+v", b)
+	}
+	if exists(filepath.Join(e.stateDir(), "failed", "api.json")) {
+		t.Fatal("the failure memory of the built commit is kept")
+	}
+	e.wantPosts(rc, before+1)
+	if m := rc.doc(t, before); m["source"] != "directory" || strings.Join(statuses(m), ",") != "api=built" {
+		t.Fatalf("report: %v", m)
+	}
+	res := e.run(Options{})
+	b := one(t, res, "api")
+	if b.Status != StatusSkipped || b.Reason != "already built from "+source.Short(rev)+" (modified tree)" {
+		t.Fatalf("%+v", b)
+	}
+	if res.SourceError != "" || res.BuildsError != "" {
+		t.Fatalf("%+v", res)
+	}
+	switch rc.count() {
+	case before + 1:
+	case before + 2:
+		m := rc.doc(t, before+1)
+		if m["complete"] != true || strings.Join(statuses(m), ",") == "api=gave_up" {
+			t.Fatalf("report: %v", m)
+		}
+	default:
+		t.Fatalf("%d reports", rc.count())
+	}
 }
 
 func TestFromBuildsFileOnDisk(t *testing.T) {

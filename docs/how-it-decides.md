@@ -71,9 +71,10 @@ config at a time and cannot be combined with `--rebuild`, `--retry` or
 - `<dir>` must be the root of a git working tree; anything else is an error
   that names the root (exit code `2`).
 - The revision of the run is the `HEAD` of the directory, with the subject
-  of that commit. The tree is `modified` when `git status --porcelain` is
-  not empty: a changed or staged file, or an untracked file that is not
-  ignored. `source.ref` is not used: the branch of the directory is not
+  of that commit. The tree is `modified` when `git status --porcelain
+  --untracked-files=normal` is not empty: a changed or staged file, or an
+  untracked file that is not ignored (whatever `status.showUntrackedFiles`
+  says). `source.ref` is not used: the branch of the directory is not
   checked.
 - With `source.builds_file` the builds are read from that file in the
   directory as it is on disk. A file that is missing or cannot be used is an
@@ -85,10 +86,12 @@ config at a time and cannot be combined with `--rebuild`, `--retry` or
 - The version is the next free one, as always.
 - The run takes the same lock as any run of the config; `--wait` works as
   usual.
-- The run reads no state and keeps none: no failure count, no blocked mark,
-  no "nothing to do" cache. The one thing it changes is the cache entry of
-  each build it published, which it removes, so that the next run asks the
-  module. Besides that only the lock and `report.json` are touched.
+- The run goes by no state and keeps none: no failure count, no blocked
+  mark, no "nothing to do" cache. It touches the lock and `report.json`;
+  after each build it published it also removes that build's cache entry
+  and its failure memory of the commit just built, so that the next run asks
+  the module, also when the runs had given up on that commit. A failure
+  remembered for another commit stays.
 - Notifications are about the build alone: `BUILT`, or `BUILD FAILED`
   (also when the module cannot read the current artifact). A failure is not
   counted, so its message has no `attempt:` line. `BUILD GAVE UP`, `BLOCKED`,

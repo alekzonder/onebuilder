@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/alekzonder/onebuilder/internal/notify"
 	"github.com/alekzonder/onebuilder/internal/runreport"
 	"github.com/alekzonder/onebuilder/internal/state"
 )
@@ -334,4 +335,82 @@ func TestReportNoTest(t *testing.T) {
 	if b["tests"] != "skipped" {
 		t.Fatalf("%v", b)
 	}
+}
+
+// A run that published a build but made no report leaves the next run a
+// complete report, though nothing is built then: its outcomes are unknown.
+func TestReportAfterRunError(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// broke makes the rest of the run fail once api is built.
+		broke func(e *env, cancel context.CancelFunc)
+	}{
+		{"state cannot be written", func(e *env, _ context.CancelFunc) {
+			cache := filepath.Join(e.stateDir(), "cache")
+			if err := os.RemoveAll(cache); err != nil {
+				e.t.Fatal(err)
+			}
+			if err := os.WriteFile(cache, nil, 0o644); err != nil {
+				e.t.Fatal(err)
+			}
+		}},
+		{"interrupted", func(_ *env, cancel context.CancelFunc) { cancel() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, rc := reportEnv(t, twoBuilds()...)
+			e.commit("first", map[string]string{"services/api/main.go": "1", "services/worker/main.go": "1"})
+			e.run(Options{})
+			e.wantPosts(rc, 1)
+			e.commit("api", map[string]string{"services/api/main.go": "2"})
+			e.msgs = nil
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			r := e.runner()
+			r.Notify = func(_ context.Context, m notify.Message) {
+				e.msgs = append(e.msgs, m)
+				if m.Title == "BUILT app/api 2" {
+					tc.broke(e, cancel)
+				}
+			}
+			if _, err := r.Run(ctx, e.config(), Options{}); err == nil {
+				t.Fatal("the run did not fail")
+			}
+			e.wantTitles("BUILT app/api 2")
+			e.wantPosts(rc, 1)
+			_ = os.Remove(filepath.Join(e.stateDir(), "cache"))
+
+			res := e.run(Options{})
+			if one(t, res, "api").Status != StatusSkipped || one(t, res, "worker").Status != StatusSkipped {
+				t.Fatalf("%+v", res)
+			}
+			e.wantPosts(rc, 2)
+			m := rc.doc(t, 1)
+			if m["complete"] != true || strings.Join(statuses(m), ",") != "api=skipped,worker=skipped" {
+				t.Fatalf("%v", m)
+			}
+		})
+	}
+}
+
+// A run that built nothing and made no report changes no outcome.
+func TestReportRunErrorWithoutBuild(t *testing.T) {
+	e, rc := reportEnv(t, twoBuilds()...)
+	e.commit("first", map[string]string{"services/api/main.go": "1", "services/worker/main.go": "1"})
+	e.run(Options{})
+	was, err := os.ReadFile(filepath.Join(e.stateDir(), runreport.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := e.url
+	e.url = filepath.Join(e.root, "no-such-repo")
+	if res := e.run(Options{}); res.SourceError == "" {
+		t.Fatalf("%+v", res)
+	}
+	e.url = good
+	now, err := os.ReadFile(filepath.Join(e.stateDir(), runreport.FileName))
+	if err != nil || string(now) != string(was) {
+		t.Fatalf("the report state changed: %v\n%s\n%s", err, was, now)
+	}
+	e.run(Options{})
+	e.wantPosts(rc, 1)
 }

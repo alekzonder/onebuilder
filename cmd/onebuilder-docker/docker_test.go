@@ -221,7 +221,7 @@ func TestBuildDefault(t *testing.T) {
 		t.Fatalf("%+v %+v\n%s", resp, resp.Error, log)
 	}
 	want := "build --label org.opencontainers.image.version=13 --label org.opencontainers.image.revision=" + rev +
-		" --label io.onebuilder.build=myapp/api -f Dockerfile -t " + image + ":13 ."
+		" --label io.onebuilder.build=myapp/api --label io.onebuilder.modified=false -f Dockerfile -t " + image + ":13 ."
 	if got := w.called("build"); got != want {
 		t.Fatalf("docker build:\n got %s\nwant %s", got, want)
 	}
@@ -499,10 +499,19 @@ func TestBuildModifiedLabel(t *testing.T) {
 	if !plain.Published || plain.Artifact.Modified {
 		t.Fatalf("%+v", plain)
 	}
+	// An image inherits the labels of its FROM image: a clean build says
+	// false, so it cannot inherit true.
+	found := false
 	for _, c := range w.calls() {
-		if strings.HasPrefix(c, "build") && strings.Contains(c, ":6 ") && strings.Contains(c, "modified") {
-			t.Fatalf("no label without Modified: %s", c)
+		if strings.HasPrefix(c, "build") && strings.Contains(c, ":6 ") {
+			found = true
+			if !strings.Contains(c, "--label io.onebuilder.modified=false") {
+				t.Fatalf("a clean build lacks io.onebuilder.modified=false: %s", c)
+			}
 		}
+	}
+	if !found {
+		t.Fatalf("no docker build of :6 in %q", w.calls())
 	}
 }
 

@@ -76,17 +76,16 @@ func (j *job) conflict() error {
 	return module.Conflict(msg, "")
 }
 
-// labels are what the image must carry, in a fixed order.
+// labels are what the image must carry, in a fixed order. The modified
+// label is always set: an image inherits the labels of its FROM image, and
+// a clean build must not inherit "true".
 func (j *job) labels() [][2]string {
-	labels := [][2]string{
+	return [][2]string{
 		{j.p.VersionLabel, j.req.Version},
 		{j.p.RevisionLabel, j.req.Revision},
 		{buildLabel, j.req.Config + "/" + j.req.Build},
+		{modifiedLabel, strconv.FormatBool(j.req.Modified)},
 	}
-	if j.req.Modified {
-		labels = append(labels, [2]string{modifiedLabel, "true"})
-	}
-	return labels
 }
 
 func (j *job) labelArgs() []string {
