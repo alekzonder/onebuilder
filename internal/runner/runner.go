@@ -51,6 +51,9 @@ type run struct {
 	srcDir string
 	// published: a build of this run published an artifact.
 	published bool
+	// images is non-nil only in a full run with a release build.
+	images     map[string]releaseImage
+	incomplete string
 }
 
 // remembers tells whether the run reads and writes the memory of failures,
@@ -87,6 +90,9 @@ func targets(cfg *config.Config, o Options) ([]*config.Build, error) {
 		if b == nil {
 			return nil, fmt.Errorf("there is no build %q in %s", name, cfg.File)
 		}
+		if b.ReleaseManifest {
+			return nil, fmt.Errorf("release_manifest build %q requires a full run", name)
+		}
 		out = append(out, b)
 	}
 	return out, nil
@@ -111,6 +117,9 @@ func LoadModules(ctx context.Context, cfg *config.Config, builds []*config.Build
 				}
 				schemas[b.Module] = s
 			}
+		}
+		if b.ReleaseManifest && !mods[b.Module].ReleaseManifest {
+			return nil, errors.New("release_manifest requires an updated docker module")
 		}
 		if s := schemas[b.Module]; s != nil {
 			if err := s.Validate(b.Params); err != nil {
@@ -162,6 +171,9 @@ func (r *Runner) Run(ctx context.Context, cfg *config.Config, o Options) (_ *Con
 				return res, err
 			}
 		}
+	}
+	if len(builds) > 0 && builds[len(builds)-1].ReleaseManifest {
+		x.images = make(map[string]releaseImage)
 	}
 	for _, b := range builds {
 		result, err := x.build(ctx, b)

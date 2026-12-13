@@ -67,10 +67,51 @@ func (c *Config) builds(raws []rawBuild) ([]Build, error) {
 		if seen[b.Name] {
 			return nil, fmt.Errorf("duplicate build name %q", b.Name)
 		}
+		if b.ReleaseManifest && (i != len(raws)-1 || !b.Enabled) {
+			return nil, errors.New("release_manifest requires a single enabled final build")
+		}
 		seen[b.Name] = true
 		out = append(out, b)
 	}
+	if len(out) > 0 && out[len(out)-1].ReleaseManifest {
+		if err := releaseImages(out); err != nil {
+			return nil, fmt.Errorf("release_manifest: %w", err)
+		}
+	}
 	return out, nil
+}
+
+func releaseImages(builds []Build) error {
+	refs := map[string]bool{}
+	for i := range builds {
+		b := &builds[i]
+		if !b.Enabled {
+			continue
+		}
+		var p struct {
+			Image     string
+			Push      *bool
+			LatestTag string `json:"latest_tag"`
+			Tags      []string
+		}
+		if b.Module != "docker" || json.Unmarshal(b.Params, &p) != nil || p.Image == "" || (p.Push != nil && !*p.Push) {
+			return fmt.Errorf("build %q must publish a Docker image", b.Name)
+		}
+		if b.ReleaseManifest && p.LatestTag != "" && p.LatestTag != "latest" {
+			return errors.New("the final build must publish latest")
+		}
+		for _, tag := range append(p.Tags, p.LatestTag) {
+			if plan.ValidVersion(tag) {
+				return fmt.Errorf("build %q cannot use a version number as a moving tag", b.Name)
+			}
+		}
+		if b.ReleaseManifest && (len(refs) == 0 || refs[p.Image]) {
+			return errors.New("the final image needs at least one preceding image and must have its own reference")
+		}
+		refs[p.Image] = true
+		b.ReleaseImage = p.Image
+	}
+	return nil
 }
 
 // ParseBuilds resolves the content of a builds file: a document whose only
@@ -231,17 +272,18 @@ func cleanDir(dir string) (string, error) {
 
 func (c *Config) build(raw *rawBuild) (Build, error) {
 	b := Build{
-		Name:          raw.Name,
-		Module:        raw.Module,
-		Enabled:       true,
-		Watch:         raw.Watch,
-		Ignore:        raw.Ignore,
-		Test:          raw.Test,
-		Timeout:       time.Duration(c.Defaults.Timeout),
-		TestTimeout:   time.Duration(c.Defaults.TestTimeout),
-		FailAttempts:  c.Defaults.FailAttempts,
-		KeepTestFiles: raw.KeepTestFiles,
-		NotifyOutput:  true,
+		ReleaseManifest: raw.ReleaseManifest,
+		Name:            raw.Name,
+		Module:          raw.Module,
+		Enabled:         true,
+		Watch:           raw.Watch,
+		Ignore:          raw.Ignore,
+		Test:            raw.Test,
+		Timeout:         time.Duration(c.Defaults.Timeout),
+		TestTimeout:     time.Duration(c.Defaults.TestTimeout),
+		FailAttempts:    c.Defaults.FailAttempts,
+		KeepTestFiles:   raw.KeepTestFiles,
+		NotifyOutput:    true,
 	}
 	switch {
 	case b.Name == "":

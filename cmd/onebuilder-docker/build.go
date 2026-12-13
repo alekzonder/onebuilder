@@ -80,12 +80,16 @@ func (j *job) conflict() error {
 // label is always set: an image inherits the labels of its FROM image, and
 // a clean build must not inherit "true".
 func (j *job) labels() [][2]string {
-	return [][2]string{
+	labels := [][2]string{
 		{j.p.VersionLabel, j.req.Version},
 		{j.p.RevisionLabel, j.req.Revision},
 		{buildLabel, j.req.Config + "/" + j.req.Build},
 		{modifiedLabel, strconv.FormatBool(j.req.Modified)},
 	}
+	if j.req.ReleaseManifest != "" {
+		labels = append(labels, [2]string{manifestLabel, j.req.ReleaseManifest})
+	}
+	return labels
 }
 
 func (j *job) labelArgs() []string {
@@ -179,6 +183,11 @@ func (j *job) publish() (string, error) {
 	digest, err := j.pushed(j.tag)
 	if err != nil {
 		return "", err
+	}
+	if j.req.VerifyDigest {
+		if err := j.d.verify(j.tag, digest); err != nil {
+			return "", err
+		}
 	}
 	for _, t := range tags {
 		if err := j.move(j.p.ref(t), digest); err != nil {

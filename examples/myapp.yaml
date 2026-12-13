@@ -80,3 +80,12 @@ builds:
         GO_VERSION: "1.26"
       platform: linux/amd64
       tags: [stable]
+
+  # Optional final build for a versioned description of every enabled image.
+  # - name: description
+  #   module: docker
+  #   release_manifest: true
+  #   watch: [.onedeploy.yaml, deploy/config.Dockerfile]
+  #   params:
+  #     image: registry.example.com/myapp/description
+  #     dockerfile: deploy/config.Dockerfile

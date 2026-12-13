@@ -36,7 +36,7 @@ build)
   labels="" tag=""
   while [ $# -gt 1 ]; do
     case "$1" in
-      --label) k="${2%%=*}"; v="${2#*=}"; labels="$labels${labels:+,}\"$k\":\"$v\""; shift ;;
+      --label) k="${2%%=*}"; v=$(printf '%s' "${2#*=}" | sed 's/"/\\"/g'); labels="$labels${labels:+,}\"$k\":\"$v\""; shift ;;
       -t) tag="$2"; shift ;;
       -f|--build-arg|--target|--platform) shift ;;
     esac
@@ -50,9 +50,10 @@ build)
 push)
   ref="$2"
   down
-  if [ -e "$D/fail-push" ]; then echo "denied: requested access to the resource is denied" >&2; exit 1; fi
+  if [ -e "$D/fail-push" ] || [ -e "$D/fail-push-$(enc "$ref")" ]; then echo "denied: requested access to the resource is denied" >&2; exit 1; fi
   [ -e "$D/local/$(enc "$ref")" ] || { echo "An image does not exist locally with the tag: $ref" >&2; exit 1; }
   cp "$D/local/$(enc "$ref")" "$D/remote/$(enc "$ref")"
+  cp "$D/remote/$(enc "$ref")" "$D/remote/$(enc "${ref%:*}@$(head -n 1 "$D/local/$(enc "$ref")")")"
   case "$ref" in
     *:latest)
       if [ -e "$D/stale-latest-once" ]; then
@@ -104,6 +105,7 @@ buildx)
     printf '{"architecture":"amd64","config":{"Labels":%s}}\n' "$(sed -n 2p "$f")"
   else
     echo "Name: $ref"
+    echo "Digest: $(head -n 1 "$f")"
   fi
   ;;
 manifest)

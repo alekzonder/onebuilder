@@ -37,10 +37,11 @@ const paramsSchema = `{
 func mod() module.Module {
 	return module.Module{
 		Description: module.Description{
-			Name:         "docker",
-			Version:      version.Version,
-			Description:  "Build docker images, publish them by version and move the latest tag",
-			ParamsSchema: json.RawMessage(paramsSchema),
+			Name:            "docker",
+			ReleaseManifest: true,
+			Version:         version.Version,
+			Description:     "Build docker images, publish them by version and move the latest tag",
+			ParamsSchema:    json.RawMessage(paramsSchema),
 		},
 		Current: currentArtifact,
 		Build:   buildArtifact,

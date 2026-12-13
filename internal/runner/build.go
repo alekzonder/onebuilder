@@ -63,8 +63,9 @@ type job struct {
 	// forced is the flag that makes the build run whatever the checks
 	// say, or "".
 	forced string
-	// art is the artifact published before this run, or nil.
-	art *module.Artifact
+	// art is the current artifact, replaced after a successful publication.
+	art      *module.Artifact
+	manifest string
 	// version is the version this run builds.
 	version string
 	log     *os.File
@@ -96,6 +97,9 @@ func (x *run) build(ctx context.Context, b *config.Build) (*BuildResult, error) 
 		res: &BuildResult{Config: x.cfg.Name, Build: b.Name, Module: b.Module, Revision: x.rev},
 	}
 	err := j.stages(ctx)
+	if err == nil && x.images != nil && !b.ReleaseManifest {
+		j.collect()
+	}
 	if j.log != nil {
 		_ = j.log.Close()
 	}
@@ -144,6 +148,10 @@ func (j *job) currentVersion() string {
 // precheck skips a build without asking its module: nothing to do at this
 // commit, or the commit failed too often.
 func (j *job) precheck() (bool, error) {
+	if j.b.ReleaseManifest && j.x.incomplete != "" {
+		j.res.Status, j.res.Stage, j.res.Error = StatusBlocked, "release_manifest", j.x.incomplete
+		return true, nil
+	}
 	if j.forced != "" {
 		return false, nil
 	}
@@ -158,7 +166,7 @@ func (j *job) precheck() (bool, error) {
 		j.res.Reason = fmt.Sprintf("%s failed %d %s at %s", f.Stage, f.Attempts, times, source.Short(rev))
 		return true, nil
 	}
-	if !j.x.opts.NoCache && j.x.store.Cached(j.b.Name) == rev {
+	if j.x.images == nil && !j.x.opts.NoCache && j.x.store.Cached(j.b.Name) == rev {
 		j.res.Status, j.res.Reason = StatusSkipped, "nothing to do at "+source.Short(rev)
 		return true, nil
 	}
@@ -170,7 +178,8 @@ func (j *job) precheck() (bool, error) {
 func (j *job) current(ctx context.Context) (bool, error) {
 	x := j.x
 	req := module.CurrentRequest{
-		Config: x.cfg.Name, Build: j.b.Name, Params: j.b.Params,
+		VerifyDigest: x.images != nil,
+		Config:       x.cfg.Name, Build: j.b.Name, Params: j.b.Params,
 		Dir: j.dir(), SourceDir: x.srcDir,
 	}
 	resp, err := modules.Current(ctx, j.info, req, modules.Call{Timeout: currentTimeout, Env: j.env()})
@@ -222,6 +231,10 @@ func (j *job) current(ctx context.Context) (bool, error) {
 // decide compares the artifact with the commit.
 func (j *job) decide(ctx context.Context) (bool, error) {
 	x := j.x
+	if j.b.ReleaseManifest && j.manifestChanged() {
+		j.res.Reason = "release images changed"
+		return false, nil
+	}
 	if j.forced != "" {
 		j.res.Reason = "forced by " + j.forced
 		return false, nil
@@ -347,6 +360,7 @@ func (j *job) publish(ctx context.Context) error {
 	for try := 1; ; try++ {
 		fmt.Fprintf(j.log, "# build: module %s, version %s\n", j.b.Module, j.version)
 		req := module.BuildRequest{
+			VerifyDigest: x.images != nil, ReleaseManifest: j.manifest,
 			Config: x.cfg.Name, Build: j.b.Name, Params: j.b.Params,
 			Version: j.version, Revision: x.rev, Modified: x.modified,
 			SourceDir: x.srcDir, Dir: j.dir(),
@@ -403,6 +417,7 @@ func (j *job) built(ctx context.Context, art *module.Artifact) error {
 		i.TestsSkipped = true
 	}
 	x.send(ctx, config.OnSuccess, notify.Built(i))
+	j.art = art
 	return nil
 }
 

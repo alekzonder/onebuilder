@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"regexp"
 
+	"github.com/alekzonder/onebuilder/internal/plan"
 	"github.com/alekzonder/onebuilder/pkg/module"
 )
 
@@ -18,7 +21,22 @@ func currentArtifact(ctx context.Context, req module.CurrentRequest) (*module.Ar
 	if !p.push() {
 		read = d.localLabels
 	}
-	labels, found, err := read(p.ref(p.LatestTag))
+	ref := p.ref(p.LatestTag)
+	var digest string
+	if req.VerifyDigest {
+		if !p.push() {
+			return nil, fmt.Errorf("digest verification requires push")
+		}
+		digest, err = d.remoteDigest(ref)
+		if err != nil || digest == "" {
+			return nil, err
+		}
+		ref = p.Image + "@" + digest
+	}
+	labels, found, err := read(ref)
+	if req.VerifyDigest && err == nil && !found {
+		return nil, fmt.Errorf("image %s disappeared", ref)
+	}
 	if err != nil || !found {
 		return nil, err
 	}
@@ -26,5 +44,46 @@ func currentArtifact(ctx context.Context, req module.CurrentRequest) (*module.Ar
 	if art.Version != "" {
 		art.Ref = p.ref(art.Version)
 	}
+	if req.VerifyDigest {
+		if !plan.ValidVersion(art.Version) {
+			return nil, fmt.Errorf("image %s lacks a valid version", ref)
+		}
+		if err := d.verify(art.Ref, digest); err != nil {
+			return nil, err
+		}
+		art.Digest = digest
+		art.ReleaseManifest = labels[manifestLabel]
+	}
 	return art, nil
+}
+
+const manifestLabel = "io.onebuilder.release.v1"
+
+var registryDigest = regexp.MustCompile(`(?m)^Digest:[ \t]+(sha256:[0-9a-f]{64})[ \t]*$`)
+
+// Read the top-level digest, including the index for a multi-platform image.
+func (d *docker) remoteDigest(ref string) (string, error) {
+	out, stderr, err := d.run(false, "buildx", "imagetools", "inspect", ref)
+	if err != nil {
+		if missing(stderr) {
+			return "", nil
+		}
+		return "", failure("reading digest of "+ref, stderr, err)
+	}
+	match := registryDigest.FindStringSubmatch(out)
+	if match == nil {
+		return "", fmt.Errorf("no registry digest for %s", ref)
+	}
+	return match[1], nil
+}
+
+func (d *docker) verify(ref, want string) error {
+	got, err := d.remoteDigest(ref)
+	if err != nil {
+		return err
+	}
+	if got == "" || got != want {
+		return fmt.Errorf("version tag %s is missing or has a different digest", ref)
+	}
+	return nil
 }

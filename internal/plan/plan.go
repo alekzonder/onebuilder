@@ -12,8 +12,11 @@ import (
 // add to.
 var versionRE = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
 
+// ValidVersion reports whether a tag is a version onebuilder can increment.
+func ValidVersion(version string) bool { return versionRE.MatchString(version) }
+
 func number(version string) (int64, bool) {
-	if !versionRE.MatchString(version) {
+	if !ValidVersion(version) {
 		return 0, false
 	}
 	n, err := strconv.ParseInt(version, 10, 64)

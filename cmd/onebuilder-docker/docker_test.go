@@ -541,3 +541,30 @@ func TestCurrentReadsModified(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 }
+
+func TestReleaseDigest(t *testing.T) {
+	w := newWorld(t)
+	digest := "sha256:" + strings.Repeat("a", 64)
+	labels := `{"org.opencontainers.image.version":"1","io.onebuilder.release.v1":"previous"}`
+	w.put("remote", image+":latest", digest, labels)
+	w.put("remote", image+"@"+digest, digest, labels)
+	current := func() module.CurrentResponse {
+		var resp module.CurrentResponse
+		call(t, "current", module.CurrentRequest{Protocol: 1, VerifyDigest: true, Params: rawParams(nil)}, &resp)
+		return resp
+	}
+	for _, v := range []string{"sha256:" + strings.Repeat("b", 64), "sha256:abc"} {
+		w.put("remote", image+":1", v, labels)
+		if r := current(); r.Error == nil || r.Artifact != nil {
+			t.Fatalf("accepted %s", v)
+		}
+	}
+	w.put("remote", image+":1", digest, labels)
+	if r := current(); r.Error != nil || r.Artifact == nil || r.Artifact.Digest != digest || r.Artifact.ReleaseManifest != "previous" {
+		t.Fatalf("current: %+v", r)
+	}
+	w.knob("no-buildx")
+	if current().Error == nil {
+		t.Fatal("cannot verify the digest without buildx")
+	}
+}

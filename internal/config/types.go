@@ -129,9 +129,12 @@ type Config struct {
 // Build is one artifact built from the repository, with everything resolved:
 // defaults applied, ${VAR} replaced.
 type Build struct {
-	Name    string
-	Module  string
-	Enabled bool
+	ReleaseManifest bool
+	// ReleaseImage is the untagged Docker image of a release participant.
+	ReleaseImage string
+	Name         string
+	Module       string
+	Enabled      bool
 	// Dir is the working directory of tests and of the build, relative to
 	// the root of the repository; "." is the root.
 	Dir string
@@ -155,18 +158,19 @@ type Build struct {
 
 // rawBuild mirrors the YAML shape of a build.
 type rawBuild struct {
-	Name          string            `yaml:"name"`
-	Module        string            `yaml:"module"`
-	Enabled       *bool             `yaml:"enabled"`
-	Dir           string            `yaml:"dir"`
-	Watch         []string          `yaml:"watch"`
-	Ignore        []string          `yaml:"ignore"`
-	Test          string            `yaml:"test"`
-	Env           map[string]string `yaml:"env"`
-	Timeout       *Duration         `yaml:"timeout"`
-	TestTimeout   *Duration         `yaml:"test_timeout"`
-	FailAttempts  *int              `yaml:"fail_attempts"`
-	KeepTestFiles bool              `yaml:"keep_test_files"`
-	NotifyOutput  *bool             `yaml:"notify_output"`
-	Params        map[string]any    `yaml:"params"`
+	ReleaseManifest bool              `yaml:"release_manifest"`
+	Name            string            `yaml:"name"`
+	Module          string            `yaml:"module"`
+	Enabled         *bool             `yaml:"enabled"`
+	Dir             string            `yaml:"dir"`
+	Watch           []string          `yaml:"watch"`
+	Ignore          []string          `yaml:"ignore"`
+	Test            string            `yaml:"test"`
+	Env             map[string]string `yaml:"env"`
+	Timeout         *Duration         `yaml:"timeout"`
+	TestTimeout     *Duration         `yaml:"test_timeout"`
+	FailAttempts    *int              `yaml:"fail_attempts"`
+	KeepTestFiles   bool              `yaml:"keep_test_files"`
+	NotifyOutput    *bool             `yaml:"notify_output"`
+	Params          map[string]any    `yaml:"params"`
 }

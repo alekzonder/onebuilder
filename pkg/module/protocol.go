@@ -14,15 +14,17 @@ const ProtocolVersion = 1
 
 // Description is the answer to "onebuilder-<name> describe".
 type Description struct {
-	Protocol     int             `json:"protocol"`
-	Name         string          `json:"name"`
-	Version      string          `json:"version"`
-	Description  string          `json:"description"`
-	ParamsSchema json.RawMessage `json:"params_schema,omitempty"`
+	ReleaseManifest bool            `json:"release_manifest,omitempty"`
+	Protocol        int             `json:"protocol"`
+	Name            string          `json:"name"`
+	Version         string          `json:"version"`
+	Description     string          `json:"description"`
+	ParamsSchema    json.RawMessage `json:"params_schema,omitempty"`
 }
 
 // Artifact is one published version of what a build produces.
 type Artifact struct {
+	ReleaseManifest string `json:"release_manifest,omitempty"`
 	// Version is the version the artifact carries; empty when an artifact
 	// exists but says nothing about its version.
 	Version string `json:"version"`
@@ -50,7 +52,8 @@ type Error struct {
 
 // CurrentRequest is sent on stdin of "onebuilder-<name> current".
 type CurrentRequest struct {
-	Protocol int `json:"protocol"`
+	VerifyDigest bool `json:"verify_digest,omitempty"`
+	Protocol     int  `json:"protocol"`
 	// Config and Build name the build, for the module's own diagnostics.
 	Config string `json:"config"`
 	Build  string `json:"build"`
@@ -75,10 +78,12 @@ type CurrentResponse struct {
 
 // BuildRequest is sent on stdin of "onebuilder-<name> build".
 type BuildRequest struct {
-	Protocol int             `json:"protocol"`
-	Config   string          `json:"config"`
-	Build    string          `json:"build"`
-	Params   json.RawMessage `json:"params"`
+	ReleaseManifest string          `json:"release_manifest,omitempty"`
+	VerifyDigest    bool            `json:"verify_digest,omitempty"`
+	Protocol        int             `json:"protocol"`
+	Config          string          `json:"config"`
+	Build           string          `json:"build"`
+	Params          json.RawMessage `json:"params"`
 	// Version is the version to publish, exactly.
 	Version string `json:"version"`
 	// Revision is the full id of the commit checked out in SourceDir.
