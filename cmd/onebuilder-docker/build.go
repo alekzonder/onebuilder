@@ -87,7 +87,7 @@ func (j *job) labels() [][2]string {
 		{modifiedLabel, strconv.FormatBool(j.req.Modified)},
 	}
 	if j.req.ReleaseManifest != "" {
-		labels = append(labels, [2]string{manifestLabel, j.req.ReleaseManifest})
+		labels = append(labels, [2]string{module.ReleaseManifestLabel, j.req.ReleaseManifest})
 	}
 	return labels
 }

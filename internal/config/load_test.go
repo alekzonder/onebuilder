@@ -24,6 +24,11 @@ func TestReleaseManifest(t *testing.T) {
 		service + strings.Replace(desc, "image:", "push: false, image:", 1),
 		service + strings.Replace(desc, "image:", "latest_tag: dev, image:", 1),
 		service + strings.Replace(desc, "r/d", "r/s", 1),
+		service + strings.Replace(desc, "r/d", "docker.io/r/s", 1),
+		strings.Replace(service, "r/s", "app", 1) + strings.Replace(desc, "r/d", "index.docker.io/library/app", 1),
+		service + strings.Replace(desc, "image:", "version_label: io.onebuilder.release.v1, image:", 1),
+		service + strings.Replace(desc, "image:", "revision_label: io.onebuilder.release.v1, image:", 1),
+		service + " - {name: manual, enabled: false, module: docker, params: {image: docker.io/r/d}}\n" + desc,
 		strings.Replace(service, "docker", "command", 1) + desc,
 		strings.Replace(service, "image:", "tags: ['1'], image:", 1) + desc,
 	} {

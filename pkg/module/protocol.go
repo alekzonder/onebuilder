@@ -12,6 +12,9 @@ import "encoding/json"
 // ProtocolVersion is the version of the JSON protocol implemented by this SDK.
 const ProtocolVersion = 1
 
+// ReleaseManifestLabel names the Docker label reserved for release manifests.
+const ReleaseManifestLabel = "io.onebuilder.release.v1"
+
 // Description is the answer to "onebuilder-<name> describe".
 type Description struct {
 	ReleaseManifest bool            `json:"release_manifest,omitempty"`

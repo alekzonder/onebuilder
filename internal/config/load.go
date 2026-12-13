@@ -17,6 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/alekzonder/onebuilder/internal/plan"
+	"github.com/alekzonder/onebuilder/pkg/module"
 )
 
 // Load reads one config file. Everything in the result is resolved:
@@ -81,21 +82,55 @@ func (c *Config) builds(raws []rawBuild) ([]Build, error) {
 	return out, nil
 }
 
+// Docker expands familiar names to Docker Hub repositories. Compare those
+// names for ownership while preserving the configured ref in the manifest.
+func dockerRepository(image string) string {
+	domain, path, found := strings.Cut(image, "/")
+	switch {
+	case !found, domain != "localhost" && !strings.ContainsAny(domain, ".:"):
+		path = image
+	case domain != "docker.io" && domain != "index.docker.io" && domain != "registry-1.docker.io":
+		return image
+	}
+	if !strings.Contains(path, "/") {
+		path = "library/" + path
+	}
+	return "docker.io/" + path
+}
+
 func releaseImages(builds []Build) error {
-	refs := map[string]bool{}
+	refs := map[string]string{}
+	hasService := false
 	for i := range builds {
 		b := &builds[i]
+		var p struct {
+			Image         string
+			Push          *bool
+			LatestTag     string `json:"latest_tag"`
+			Tags          []string
+			VersionLabel  string `json:"version_label"`
+			RevisionLabel string `json:"revision_label"`
+		}
+		if b.Module != "docker" || json.Unmarshal(b.Params, &p) != nil || p.Image == "" || (p.Push != nil && !*p.Push) {
+			if !b.Enabled {
+				continue
+			}
+			return fmt.Errorf("build %q must publish a Docker image", b.Name)
+		}
+		// --build can explicitly select a disabled publisher.
+		repo := dockerRepository(p.Image)
+		if b.ReleaseManifest && (!hasService || refs[repo] != "") {
+			return errors.New("the final image needs at least one preceding image and must have its own reference")
+		}
+		if prev := refs[repo]; prev != "" && prev != p.Image {
+			return fmt.Errorf("build %q uses a different spelling of a shared image", b.Name)
+		}
+		refs[repo] = p.Image
 		if !b.Enabled {
 			continue
 		}
-		var p struct {
-			Image     string
-			Push      *bool
-			LatestTag string `json:"latest_tag"`
-			Tags      []string
-		}
-		if b.Module != "docker" || json.Unmarshal(b.Params, &p) != nil || p.Image == "" || (p.Push != nil && !*p.Push) {
-			return fmt.Errorf("build %q must publish a Docker image", b.Name)
+		if p.VersionLabel == module.ReleaseManifestLabel || p.RevisionLabel == module.ReleaseManifestLabel {
+			return fmt.Errorf("build %q cannot use %s as its version or revision label", b.Name, module.ReleaseManifestLabel)
 		}
 		if b.ReleaseManifest && p.LatestTag != "" && p.LatestTag != "latest" {
 			return errors.New("the final build must publish latest")
@@ -105,10 +140,7 @@ func releaseImages(builds []Build) error {
 				return fmt.Errorf("build %q cannot use a version number as a moving tag", b.Name)
 			}
 		}
-		if b.ReleaseManifest && (len(refs) == 0 || refs[p.Image]) {
-			return errors.New("the final image needs at least one preceding image and must have its own reference")
-		}
-		refs[p.Image] = true
+		hasService = true
 		b.ReleaseImage = p.Image
 	}
 	return nil

@@ -52,12 +52,10 @@ func currentArtifact(ctx context.Context, req module.CurrentRequest) (*module.Ar
 			return nil, err
 		}
 		art.Digest = digest
-		art.ReleaseManifest = labels[manifestLabel]
+		art.ReleaseManifest = labels[module.ReleaseManifestLabel]
 	}
 	return art, nil
 }
-
-const manifestLabel = "io.onebuilder.release.v1"
 
 var registryDigest = regexp.MustCompile(`(?m)^Digest:[ \t]+(sha256:[0-9a-f]{64})[ \t]*$`)
 

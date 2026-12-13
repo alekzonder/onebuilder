@@ -133,6 +133,29 @@ func TestReleaseManifest(t *testing.T) {
 	if read("desc_latest") != read("desc_5") {
 		t.Fatal("blocked run published")
 	}
+	checkDisabledPublisher(t, e, cfg)
+	if read("desc_latest") != read("desc_5") {
+		t.Fatal("disabled build moved release tag")
+	}
+}
+
+func checkDisabledPublisher(t *testing.T, e *env, cfg *config.Config) {
+	t.Helper()
+	e.commit("disabled alias", map[string]string{buildsFile: `builds:
+ - {name: service, module: docker, params: {image: team/app}}
+ - {name: manual, module: docker, enabled: false, params: {image: registry.example/p/desc}}
+ - {name: desc, module: docker, release_manifest: true, params: {image: registry.example/p/desc}}
+`})
+	for _, from := range []string{"", e.up} {
+		res, err := e.runner().Run(t.Context(), cfg, Options{Only: []string{"manual"}, From: from})
+		if from == "" {
+			if err != nil || !strings.Contains(res.BuildsError, "release_manifest") {
+				t.Fatalf("disabled selection: %+v %v", res, err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), "release_manifest") {
+			t.Fatalf("disabled directory selection: %v", err)
+		}
+	}
 }
 
 func TestReleaseRequiresCapableModule(t *testing.T) {

@@ -251,8 +251,12 @@ builds:
 ```
 
 All enabled builds must publish Docker images. The final build must be
-enabled, use its own image and publish `latest`. Reserve numeric tags for
-versions. Include at least one enabled service build before it. Every full
+enabled and publish `latest`. Reserve its repository for that build,
+including Docker Hub aliases. A disabled build can still run through
+`--build`, so it must also use a different repository if it pushes.
+Use one spelling for each shared image. Reserve numeric tags for versions
+and the label `io.onebuilder.release.v1` for the manifest. Include at least
+one enabled service build before the final build. Every full
 run checks registry digests even when the local cache matches the commit.
 Failed, blocked or exhausted builds, modified artifacts and conflicting
 versions of a shared image block publication.
