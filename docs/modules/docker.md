@@ -115,7 +115,15 @@ there.
 
 ## Release label
 
-With [release_manifest](/configuration#release-manifest), the final
+With [release_manifest](/configuration#release-manifest), every enabled
+build writes `org.opencontainers.image.version` and
+`org.opencontainers.image.revision` alongside any custom version and
+revision labels. Custom commands receive both sets through `$LABELS`.
+The next full run rebuilds older images whose custom values lack matching
+OCI labels. Choose distinct keys that do not conflict with onebuilder's
+own labels.
+
+The final
 image carries `io.onebuilder.release.v1`. Its value is compact JSON.
 
 ```json

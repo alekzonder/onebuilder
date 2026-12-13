@@ -86,6 +86,14 @@ func (j *job) labels() [][2]string {
 		{buildLabel, j.req.Config + "/" + j.req.Build},
 		{modifiedLabel, strconv.FormatBool(j.req.Modified)},
 	}
+	if j.req.VerifyDigest {
+		if j.p.VersionLabel != defaultVersionLabel {
+			labels = append(labels, [2]string{defaultVersionLabel, j.req.Version})
+		}
+		if j.p.RevisionLabel != defaultRevisionLabel {
+			labels = append(labels, [2]string{defaultRevisionLabel, j.req.Revision})
+		}
+	}
 	if j.req.ReleaseManifest != "" {
 		labels = append(labels, [2]string{module.ReleaseManifestLabel, j.req.ReleaseManifest})
 	}

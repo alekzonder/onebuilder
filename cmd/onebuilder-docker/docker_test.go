@@ -568,3 +568,21 @@ func TestReleaseDigest(t *testing.T) {
 		t.Fatal("cannot verify the digest without buildx")
 	}
 }
+
+func TestReleaseRebuildsCustomOnlyImage(t *testing.T) {
+	w := newWorld(t)
+	digest := "sha256:" + strings.Repeat("a", 64)
+	labels := `{"my.version":"7","my.revision":"` + rev + `"}`
+	for _, ref := range []string{image + ":latest", image + ":7", image + "@" + digest} {
+		w.put("remote", ref, digest, labels)
+	}
+	params := map[string]any{"version_label": "my.version", "revision_label": "my.revision"}
+	if got := w.current(params); got.Artifact == nil || got.Artifact.Revision != rev {
+		t.Fatal("ordinary build lost its revision")
+	}
+	var got module.CurrentResponse
+	call(t, "current", module.CurrentRequest{Protocol: 1, VerifyDigest: true, Params: rawParams(params)}, &got)
+	if got.Artifact == nil || got.Artifact.Revision != "" || got.Artifact.Version != "7" {
+		t.Fatalf("expected a rebuild after version 7: %+v", got.Artifact)
+	}
+}

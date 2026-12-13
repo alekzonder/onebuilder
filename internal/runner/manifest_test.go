@@ -31,14 +31,15 @@ func TestReleaseManifest(t *testing.T) {
 	}
 	t.Setenv("PATH", e.root+":"+os.Getenv("PATH"))
 	t.Setenv("FAKE_DOCKER_DIR", e.root)
-	e.commit("first", map[string]string{buildsFile: `builds:
+	firstRev := e.commit("first", map[string]string{buildsFile: `builds:
  - name: z
    module: docker
    watch: [z]
    params:
      image: registry.example/p/z
      version_label: crabhub.version
-     command: docker build $LABELS --label org.opencontainers.image.version="$VERSION" -t "$TAG" .
+     revision_label: crabhub.revision
+     command: docker build $LABELS -t "$TAG" .
  - name: a
    module: docker
    watch: [a]
@@ -49,7 +50,7 @@ func TestReleaseManifest(t *testing.T) {
    module: docker
    watch: [desc]
    release_manifest: true
-   params: {image: registry.example/p/desc}
+   params: {image: registry.example/p/desc, version_label: crabhub.version, revision_label: crabhub.revision}
 `})
 	cfg := e.config()
 	cfg.Paths.Modules = mods
@@ -86,6 +87,8 @@ func TestReleaseManifest(t *testing.T) {
 	run(Options{DryRun: true}, StatusWould, StatusWould, StatusWould)
 	run(Options{}, StatusBuilt, StatusBuilt, StatusBuilt)
 	first := read("desc_latest")
+	checkReleaseLabels(t, read("z_latest"), firstRev)
+	checkReleaseLabels(t, first, firstRev)
 	set("upstream/dirty")
 	for _, from := range []string{"", e.up} {
 		if _, err := e.runner().Run(context.Background(), cfg, Options{Only: []string{"desc"}, From: from}); err == nil || !strings.Contains(err.Error(), "release_manifest") {
@@ -186,5 +189,19 @@ func TestReleaseImageSet(t *testing.T) {
 				t.Fatal("accepted incomplete or conflicting images")
 			}
 		})
+	}
+}
+
+func checkReleaseLabels(t *testing.T, image, revision string) {
+	t.Helper()
+	_, raw, _ := strings.Cut(image, "\n")
+	var labels map[string]string
+	if err := json.Unmarshal([]byte(raw), &labels); err != nil {
+		t.Fatal(err)
+	}
+	for _, prefix := range []string{"crabhub.", "org.opencontainers.image."} {
+		if labels[prefix+"version"] != "1" || labels[prefix+"revision"] != revision {
+			t.Fatalf("missing release labels: %v", labels)
+		}
 	}
 }

@@ -98,6 +98,16 @@ func dockerRepository(image string) string {
 	return "docker.io/" + path
 }
 
+func releaseLabelsValid(version, revision string) bool {
+	for _, key := range []string{version, revision} {
+		switch key {
+		case module.ReleaseManifestLabel, "io.onebuilder.build", "io.onebuilder.modified":
+			return false
+		}
+	}
+	return (version == "" || version != revision) && version != "org.opencontainers.image.revision" && revision != "org.opencontainers.image.version"
+}
+
 func releaseImages(builds []Build) error {
 	refs := map[string]string{}
 	hasService := false
@@ -129,8 +139,8 @@ func releaseImages(builds []Build) error {
 		if !b.Enabled {
 			continue
 		}
-		if p.VersionLabel == module.ReleaseManifestLabel || p.RevisionLabel == module.ReleaseManifestLabel {
-			return fmt.Errorf("build %q cannot use %s as its version or revision label", b.Name, module.ReleaseManifestLabel)
+		if !releaseLabelsValid(p.VersionLabel, p.RevisionLabel) {
+			return fmt.Errorf("build %q has conflicting version or revision labels", b.Name)
 		}
 		if b.ReleaseManifest && p.LatestTag != "" && p.LatestTag != "latest" {
 			return errors.New("the final build must publish latest")

@@ -178,7 +178,7 @@ func (j *job) precheck() (bool, error) {
 func (j *job) current(ctx context.Context) (bool, error) {
 	x := j.x
 	req := module.CurrentRequest{
-		VerifyDigest: x.images != nil,
+		VerifyDigest: j.b.ReleaseImage != "",
 		Config:       x.cfg.Name, Build: j.b.Name, Params: j.b.Params,
 		Dir: j.dir(), SourceDir: x.srcDir,
 	}
@@ -360,7 +360,7 @@ func (j *job) publish(ctx context.Context) error {
 	for try := 1; ; try++ {
 		fmt.Fprintf(j.log, "# build: module %s, version %s\n", j.b.Module, j.version)
 		req := module.BuildRequest{
-			VerifyDigest: x.images != nil, ReleaseManifest: j.manifest,
+			VerifyDigest: j.b.ReleaseImage != "", ReleaseManifest: j.manifest,
 			Config: x.cfg.Name, Build: j.b.Name, Params: j.b.Params,
 			Version: j.version, Revision: x.rev, Modified: x.modified,
 			SourceDir: x.srcDir, Dir: j.dir(),

@@ -173,7 +173,8 @@ Protocol 1 modules can omit all these fields. A Docker module that supports
 `"release_manifest": true` in `describe`. Without it onebuilder rejects
 a configured release build before the run starts.
 
-In a full release run both `current` and `build` receive
+For enabled builds in a release configuration, including individually
+selected services, both `current` and `build` receive
 `"verify_digest": true`. Return `artifact.ref` as `<image>:<version>` and
 `artifact.digest` as the verified registry digest of that numbered tag.
 Report an error if verification fails. `current` also returns the existing

@@ -51,6 +51,11 @@ func currentArtifact(ctx context.Context, req module.CurrentRequest) (*module.Ar
 		if err := d.verify(art.Ref, digest); err != nil {
 			return nil, err
 		}
+		// An older custom-label image cannot be reused by an OCI reader.
+		// Keep the version for numbering but invalidate the revision for planning.
+		if labels[defaultVersionLabel] != art.Version || labels[defaultRevisionLabel] != art.Revision {
+			art.Revision = ""
+		}
 		art.Digest = digest
 		art.ReleaseManifest = labels[module.ReleaseManifestLabel]
 	}

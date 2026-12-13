@@ -118,7 +118,7 @@ func LoadModules(ctx context.Context, cfg *config.Config, builds []*config.Build
 				schemas[b.Module] = s
 			}
 		}
-		if b.ReleaseManifest && !mods[b.Module].ReleaseManifest {
+		if (b.ReleaseManifest || b.ReleaseImage != "") && !mods[b.Module].ReleaseManifest {
 			return nil, errors.New("release_manifest requires an updated docker module")
 		}
 		if s := schemas[b.Module]; s != nil {
