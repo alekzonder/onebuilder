@@ -113,6 +113,32 @@ New images get the same labels. If the existing images carry no commit, the
 first run builds once (`the artifact has no revision`) and goes on from
 there.
 
+## Release label
+
+With [release_manifest](/configuration#release-manifest), every enabled
+build writes `org.opencontainers.image.version` and
+`org.opencontainers.image.revision` alongside any custom version and
+revision labels. Custom commands receive both sets through `$LABELS`.
+The next full run rebuilds older images whose custom values lack matching
+OCI labels. Choose distinct keys that do not conflict with onebuilder's
+own labels.
+
+The final
+image carries `io.onebuilder.release.v1`. Its value is compact JSON.
+
+```json
+{"revision":"a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0","images":[{"ref":"registry.example/p/api","version":"2","digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}
+```
+
+`revision` is the full Git commit of the run. Each untagged service
+reference appears once, sorted by `ref`. The final image itself is
+excluded. `version` is a string and `digest` identifies the top-level
+registry manifest or index of that numbered tag. For existing images the
+module resolves the moving tag with `docker buildx imagetools inspect`,
+reads labels by digest and checks that the numbered tag resolves to the
+same digest. For new images it checks the numbered tag against the push
+digest before moving any other tags.
+
 ## Without a registry
 
 ```yaml

@@ -166,6 +166,22 @@ Answer, one of:
 **Never overwrite a version that exists**: answer with a conflict. After
 10 conflicts in a row in one run onebuilder fails the build.
 
+## Optional release manifest support
+
+Protocol 1 modules can omit all these fields. A Docker module that supports
+[release manifests](/configuration#release-manifest) advertises
+`"release_manifest": true` in `describe`. Without it onebuilder rejects
+a configured release build before the run starts.
+
+For enabled builds in a release configuration, including individually
+selected services, both `current` and `build` receive
+`"verify_digest": true`. Return `artifact.ref` as `<image>:<version>` and
+`artifact.digest` as the verified registry digest of that numbered tag.
+Report an error if verification fails. `current` also returns the existing
+[release label](/modules/docker#release-label), when present, as a string
+in `artifact.release_manifest`. The final `build` request supplies the new
+label value as a string in `release_manifest`. Apply it verbatim.
+
 ## Timeouts and signals
 
 `timeout_ms` is the time the module has; stop what you started and answer

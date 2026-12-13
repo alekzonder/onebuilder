@@ -230,6 +230,49 @@ of the onebuilder config on the host starts nothing; use `--build` or
 [builds file in the repository](#builds-in-the-repository) starts every
 build of it.
 
+### Release manifest
+
+Set `release_manifest: true` on the last build to publish a description
+image that lists the exact service images of a full run. It defaults to
+`false`. Install onebuilder and its Docker module together (v0.4.0 or
+later) and provide Docker Buildx with registry access.
+
+```yaml
+builds:
+  - name: api
+    module: docker
+    watch: [api/]
+    params: {image: registry.example/p/api, context: api}
+  - name: description
+    module: docker
+    release_manifest: true
+    watch: [.onedeploy.yaml, deploy/config.Dockerfile]
+    params: {image: registry.example/p/description, dockerfile: deploy/config.Dockerfile}
+```
+
+All enabled builds must publish Docker images. The final build must be
+enabled and publish `latest`. Reserve its repository for that build,
+including Docker Hub aliases. A disabled build can still run through
+`--build`, so it must also use a different repository if it pushes.
+Use one spelling for each shared image. Reserve numeric tags for versions
+and the label `io.onebuilder.release.v1` for the manifest. Include at least
+one enabled service build before the final build. Every full
+run checks registry digests even when the local cache matches the commit.
+Failed, blocked or exhausted builds, modified artifacts and conflicting
+versions of a shared image block publication.
+
+The final build runs on first use, when its watched files change, or when
+the [list of images](/modules/docker#release-label) changes. A new commit
+alone leaves the version alone. The numbered tag is pushed before `latest`.
+If the last push fails, the next full run can finish publication even when
+all service builds skip. It skips any occupied numbers. The usual
+`fail_attempts` and `--retry` rules apply.
+
+A filtered run (`--build`, including `--from`) can build services only.
+A dry run never publishes. Use a full `--rebuild` to force a new set.
+
+### Build tests
+
 **`test`** is run by `sh -c` in `dir` after the checkout. A non-zero exit
 code or `test_timeout` fails the build before anything is built. Its
 environment is onebuilder's own, the build's `env` and:

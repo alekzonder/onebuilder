@@ -350,6 +350,49 @@ of the onebuilder config on the host starts nothing; use `--build` or
 [builds file in the repository](#builds-in-the-repository) starts every
 build of it.
 
+### Release manifest
+
+Set `release_manifest: true` on the last build to publish a description
+image that lists the exact service images of a full run. It defaults to
+`false`. Install onebuilder and its Docker module together (v0.4.0 or
+later) and provide Docker Buildx with registry access.
+
+```yaml
+builds:
+  - name: api
+    module: docker
+    watch: [api/]
+    params: {image: registry.example/p/api, context: api}
+  - name: description
+    module: docker
+    release_manifest: true
+    watch: [.onedeploy.yaml, deploy/config.Dockerfile]
+    params: {image: registry.example/p/description, dockerfile: deploy/config.Dockerfile}
+```
+
+All enabled builds must publish Docker images. The final build must be
+enabled and publish `latest`. Reserve its repository for that build,
+including Docker Hub aliases. A disabled build can still run through
+`--build`, so it must also use a different repository if it pushes.
+Use one spelling for each shared image. Reserve numeric tags for versions
+and the label `io.onebuilder.release.v1` for the manifest. Include at least
+one enabled service build before the final build. Every full
+run checks registry digests even when the local cache matches the commit.
+Failed, blocked or exhausted builds, modified artifacts and conflicting
+versions of a shared image block publication.
+
+The final build runs on first use, when its watched files change, or when
+the [list of images](/modules/docker#release-label) changes. A new commit
+alone leaves the version alone. The numbered tag is pushed before `latest`.
+If the last push fails, the next full run can finish publication even when
+all service builds skip. It skips any occupied numbers. The usual
+`fail_attempts` and `--retry` rules apply.
+
+A filtered run (`--build`, including `--from`) can build services only.
+A dry run never publishes. Use a full `--rebuild` to force a new set.
+
+### Build tests
+
 **`test`** is run by `sh -c` in `dir` after the checkout. A non-zero exit
 code or `test_timeout` fails the build before anything is built. Its
 environment is onebuilder's own, the build's `env` and:
@@ -1226,6 +1269,22 @@ Answer, one of:
 **Never overwrite a version that exists**: answer with a conflict. After
 10 conflicts in a row in one run onebuilder fails the build.
 
+## Optional release manifest support
+
+Protocol 1 modules can omit all these fields. A Docker module that supports
+[release manifests](/configuration#release-manifest) advertises
+`"release_manifest": true` in `describe`. Without it onebuilder rejects
+a configured release build before the run starts.
+
+For enabled builds in a release configuration, including individually
+selected services, both `current` and `build` receive
+`"verify_digest": true`. Return `artifact.ref` as `<image>:<version>` and
+`artifact.digest` as the verified registry digest of that numbered tag.
+Report an error if verification fails. `current` also returns the existing
+[release label](/modules/docker#release-label), when present, as a string
+in `artifact.release_manifest`. The final `build` request supplies the new
+label value as a string in `release_manifest`. Apply it verbatim.
+
 ## Timeouts and signals
 
 `timeout_ms` is the time the module has; stop what you started and answer
@@ -1545,6 +1604,32 @@ them, and onebuilder continues the numbering:
 New images get the same labels. If the existing images carry no commit, the
 first run builds once (`the artifact has no revision`) and goes on from
 there.
+
+## Release label
+
+With [release_manifest](/configuration#release-manifest), every enabled
+build writes `org.opencontainers.image.version` and
+`org.opencontainers.image.revision` alongside any custom version and
+revision labels. Custom commands receive both sets through `$LABELS`.
+The next full run rebuilds older images whose custom values lack matching
+OCI labels. Choose distinct keys that do not conflict with onebuilder's
+own labels.
+
+The final
+image carries `io.onebuilder.release.v1`. Its value is compact JSON.
+
+```json
+{"revision":"a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0","images":[{"ref":"registry.example/p/api","version":"2","digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}
+```
+
+`revision` is the full Git commit of the run. Each untagged service
+reference appears once, sorted by `ref`. The final image itself is
+excluded. `version` is a string and `digest` identifies the top-level
+registry manifest or index of that numbered tag. For existing images the
+module resolves the moving tag with `docker buildx imagetools inspect`,
+reads labels by digest and checks that the numbered tag resolves to the
+same digest. For new images it checks the numbered tag against the push
+digest before moving any other tags.
 
 ## Without a registry
 
