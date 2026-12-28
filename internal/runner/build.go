@@ -129,6 +129,7 @@ func (j *job) stages(ctx context.Context) error {
 	if err := j.openLog(); err != nil {
 		return err
 	}
+	j.notifyStart(ctx)
 	if done, err := j.checkout(ctx); done || err != nil {
 		return err
 	}
@@ -136,6 +137,18 @@ func (j *job) stages(ctx context.Context) error {
 		return err
 	}
 	return j.publish(ctx)
+}
+
+func (j *job) notifyStart(ctx context.Context) {
+	x := j.x
+	if j.forced != "" || x.opts.From != "" || (j.art != nil && j.art.Revision == x.rev) {
+		return
+	}
+	// shortcut: only the latest failure is known, track starts if retries must never notify twice.
+	if f := x.store.Failure(j.b.Name); f != nil && f.Revision == x.rev && f.Stage != StageDiff {
+		return
+	}
+	x.send(ctx, config.OnStart, notify.Started(j.info4notify()))
 }
 
 func (j *job) currentVersion() string {

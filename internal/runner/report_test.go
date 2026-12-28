@@ -375,7 +375,7 @@ func TestReportAfterRunError(t *testing.T) {
 			if _, err := r.Run(ctx, e.config(), Options{}); err == nil {
 				t.Fatal("the run did not fail")
 			}
-			e.wantTitles("BUILT app/api 2")
+			e.wantTitles("Build started: app/api", "BUILT app/api 2")
 			e.wantPosts(rc, 1)
 			_ = os.Remove(filepath.Join(e.stateDir(), "cache"))
 

@@ -18,12 +18,13 @@ notify:
   enabled: true
   command: onenotify        # a name in PATH or a path
   config: ""                # onenotify's -c
-  on: [success, failure]
+  on: [start, success, failure]
   channels: []              # empty: every enabled channel
   tags: [build]
 ```
 
-`on: [failure]` keeps quiet about successful builds. Recoveries
+`on: [failure]` sends only failures and recoveries. To receive only build outcomes, set
+`on: [success, failure]`. Recoveries
 (`BUILD UNBLOCKED`, `SOURCE RECOVERED`, `BUILDS FILE RECOVERED`) belong to `failure`: whoever heard
 about the problem hears that it is over.
 
@@ -34,6 +35,7 @@ to its spool.
 
 | When | Level | Title |
 |---|---|---|
+| the first attempt to build a new commit begins | `info` | `Build started: myapp/api` |
 | a version was published | `ok` | `BUILT myapp/api 13` |
 | the first failure of a commit | `error` | `BUILD FAILED myapp/api` |
 | the last attempt of a commit failed | `error` | `BUILD GAVE UP myapp/api` |
@@ -48,6 +50,14 @@ Attempts between the first failure and giving up are only in the log. With
 `fail_attempts: 1` there is one `BUILD FAILED` and no `BUILD GAVE UP`. A
 failure of a run asked for with `--retry`, `--build` or `--rebuild` after the build gave
 up is told about as `BUILD FAILED`.
+
+Each build selected for a new commit sends its own start message before
+checkout. The message includes the short commit ID and its subject. Skipped
+builds, forced builds, dry runs, builds from a local directory and retries
+after a recorded build failure on the same commit omit the start message.
+If the process stops after sending but before recording a result, a later
+run can send the start message again. The same can happen if a later
+diff failure replaces the recorded build failure for that commit.
 
 ### A published version
 

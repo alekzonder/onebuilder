@@ -50,7 +50,7 @@ notify:
   enabled: true
   command: onenotify        # a name in PATH or a path
   config: ""                # passed to onenotify as -c
-  on: [success, failure]    # what to tell about
+  on: [start, success, failure]  # what to tell about
   channels: []              # onenotify channels; empty: every enabled one
   tags: [build]             # onenotify tags of every message
 

@@ -235,7 +235,18 @@ func api() spec { return spec{name: "api", dir: "services/api", yaml: "watch: [s
 func TestRunFirstBuild(t *testing.T) {
 	e := newEnv(t, api())
 	rev := e.commit("first", map[string]string{"services/api/main.go": "1"})
-	res := e.run(Options{})
+	r := e.runner()
+	record := r.Notify
+	r.Notify = func(ctx context.Context, m notify.Message) {
+		if m.Title == "Build started: app/api" && e.fakeFile("api", "builds.log") != "" {
+			t.Fatal("start must be sent before the module builds")
+		}
+		record(ctx, m)
+	}
+	res, err := r.Run(context.Background(), e.config(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	b := one(t, res, "api")
 	if b.Status != StatusBuilt || b.Version != "1" || b.Revision != rev || b.Ref != "fake:1" || b.Module != "fake" || b.Config != "app" {
 		t.Fatalf("%+v", b)
@@ -246,9 +257,12 @@ func TestRunFirstBuild(t *testing.T) {
 	if got := e.fakeFile("api", "builds.log"); got != "1 "+rev+"\n" {
 		t.Fatalf("builds.log = %q", got)
 	}
-	e.wantTitles("BUILT app/api 1")
-	if !strings.Contains(e.msgs[0].Text, "revision: "+rev[:7]+" first") || strings.Contains(e.msgs[0].Text, "previous:") {
-		t.Fatalf("text:\n%s", e.msgs[0].Text)
+	e.wantTitles("Build started: app/api", "BUILT app/api 1")
+	if m := e.msgs[0]; m.Level != "info" || m.Text != "revision: "+rev[:7]+" first" {
+		t.Fatalf("start: %+v", m)
+	}
+	if !strings.Contains(e.msgs[1].Text, "revision: "+rev[:7]+" first") || strings.Contains(e.msgs[1].Text, "previous:") {
+		t.Fatalf("text:\n%s", e.msgs[1].Text)
 	}
 }
 
@@ -265,7 +279,7 @@ func TestRunSkipsUnchanged(t *testing.T) {
 	if b.Status != StatusSkipped {
 		t.Fatalf("%+v", b)
 	}
-	e.wantTitles("BUILT app/api 1")
+	e.wantTitles("Build started: app/api", "BUILT app/api 1")
 }
 
 func TestRunStateDirDeleted(t *testing.T) {
@@ -293,6 +307,7 @@ func TestRunBuildsOnWatchedChange(t *testing.T) {
 	e := newEnv(t, twoBuilds()...)
 	e.commit("first", map[string]string{"services/api/main.go": "1", "services/worker/main.go": "1"})
 	e.run(Options{})
+	e.msgs = nil
 	e.commit("api only", map[string]string{"services/api/main.go": "2"})
 	res := e.run(Options{})
 	a, w := one(t, res, "api"), one(t, res, "worker")
@@ -302,9 +317,9 @@ func TestRunBuildsOnWatchedChange(t *testing.T) {
 	if w.Status != StatusSkipped || w.Version != "1" || w.Reason != "no changes in watched paths" {
 		t.Fatalf("worker: %+v", w)
 	}
-	e.wantTitles("BUILT app/api 1", "BUILT app/worker 1", "BUILT app/api 2")
-	if !strings.Contains(e.msgs[2].Text, "previous: 1 (") {
-		t.Fatalf("text:\n%s", e.msgs[2].Text)
+	e.wantTitles("Build started: app/api", "BUILT app/api 2")
+	if !strings.Contains(e.msgs[1].Text, "previous: 1 (") {
+		t.Fatalf("text:\n%s", e.msgs[1].Text)
 	}
 }
 
@@ -312,6 +327,7 @@ func TestRunSkipsUnwatchedChange(t *testing.T) {
 	e := newEnv(t, twoBuilds()...)
 	e.commit("first", map[string]string{"services/api/main.go": "1", "services/worker/main.go": "1"})
 	e.run(Options{})
+	e.msgs = nil
 	e.commit("docs", map[string]string{"README.md": "x", "services/worker/NOTES.md": "x"})
 	res := e.run(Options{})
 	for _, name := range []string{"api", "worker"} {
@@ -319,6 +335,7 @@ func TestRunSkipsUnwatchedChange(t *testing.T) {
 			t.Fatalf("%s: %+v", name, b)
 		}
 	}
+	e.wantTitles()
 	e.commit("lib", map[string]string{"libs/common/x.go": "x"})
 	res = e.run(Options{})
 	if b := one(t, res, "worker"); b.Status != StatusBuilt || b.Version != "2" {
@@ -346,8 +363,8 @@ func TestRunTestFailure(t *testing.T) {
 	if e.fakeFile("api", "builds.log") != "" {
 		t.Fatal("a failed test must not reach the module")
 	}
-	e.wantTitles("BUILD FAILED app/api")
-	text := e.msgs[0].Text
+	e.wantTitles("Build started: app/api", "BUILD FAILED app/api")
+	text := e.msgs[1].Text
 	for _, want := range []string{"stage: test", "attempt: 1 of 3", "error: exit code 3", "output:\n", "FAIL: TestLogin", "revision: " + rev[:7] + " broken"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("text lacks %q:\n%s", want, text)
@@ -396,12 +413,12 @@ func TestRunGivesUp(t *testing.T) {
 			t.Fatalf("run %d: %+v", attempt, b)
 		}
 	}
-	e.wantTitles("BUILD FAILED app/api", "BUILD GAVE UP app/api")
+	e.wantTitles("Build started: app/api", "BUILD FAILED app/api", "BUILD GAVE UP app/api")
 	b := one(t, e.run(Options{}), "api")
 	if b.Status != StatusGaveUp || b.Attempt != 3 || b.Attempts != 3 || !strings.Contains(b.Reason, "test failed 3 times at") {
 		t.Fatalf("fourth run: %+v", b)
 	}
-	e.wantTitles("BUILD FAILED app/api", "BUILD GAVE UP app/api")
+	e.wantTitles("Build started: app/api", "BUILD FAILED app/api", "BUILD GAVE UP app/api")
 	runs, _ := os.ReadFile(filepath.Join(e.stateDir(), "runs.txt"))
 	if strings.Count(string(runs), "run") != 3 {
 		t.Fatalf("the test command ran %d times, want 3", strings.Count(string(runs), "run"))
@@ -458,7 +475,10 @@ func TestRunOnlyForces(t *testing.T) {
 	e := newEnv(t, twoBuilds()...)
 	e.commit("first", map[string]string{"services/api/main.go": "1", "services/worker/main.go": "1"})
 	e.run(Options{})
+	e.msgs = nil
+	e.commit("unwatched", map[string]string{"README.md": "docs"})
 	res := e.run(Options{Only: []string{"api"}})
+	e.wantTitles("BUILT app/api 2")
 	if len(res.Builds) != 1 {
 		t.Fatalf("only the named build runs: %+v", res.Builds)
 	}
@@ -478,7 +498,7 @@ func TestRunRecoversAfterFailure(t *testing.T) {
 	if f := (&state.Store{Dir: e.stateDir()}).Failure("api"); f != nil {
 		t.Fatalf("the failure memory must be cleared: %+v", f)
 	}
-	e.wantTitles("BUILD FAILED app/api", "BUILT app/api 1")
+	e.wantTitles("Build started: app/api", "BUILD FAILED app/api", "Build started: app/api", "BUILT app/api 1")
 }
 
 func TestRunCleansAfterTest(t *testing.T) {
@@ -544,7 +564,7 @@ func TestRunBlockedNotifiesOnce(t *testing.T) {
 	if b := one(t, e.run(Options{}), "api"); b.Status != StatusBuilt || b.Version != "1" {
 		t.Fatalf("%+v", b)
 	}
-	e.wantTitles("BUILD BLOCKED app/api", "BUILD UNBLOCKED app/api", "BUILT app/api 1")
+	e.wantTitles("BUILD BLOCKED app/api", "BUILD UNBLOCKED app/api", "Build started: app/api", "BUILT app/api 1")
 	if store.Blocked("api") != nil {
 		t.Fatal("the block must be cleared")
 	}
@@ -567,7 +587,7 @@ func TestRunSourceFailure(t *testing.T) {
 	if res.SourceError != "" || one(t, res, "api").Status != StatusBuilt {
 		t.Fatalf("%+v", res)
 	}
-	e.wantTitles("SOURCE FAILED app", "SOURCE RECOVERED app", "BUILT app/api 1")
+	e.wantTitles("SOURCE FAILED app", "SOURCE RECOVERED app", "Build started: app/api", "BUILT app/api 1")
 }
 
 func TestRunLocked(t *testing.T) {
@@ -675,8 +695,8 @@ func TestRunNotifyOutputOff(t *testing.T) {
 	if !strings.Contains(b.Output, "SECRET-TOKEN") {
 		t.Fatalf("the result keeps the output: %+v", b)
 	}
-	if strings.Contains(e.msgs[0].Text, "SECRET-TOKEN") || strings.Contains(e.msgs[0].Text, "output:") {
-		t.Fatalf("the notification must not carry output:\n%s", e.msgs[0].Text)
+	if strings.Contains(e.msgs[1].Text, "SECRET-TOKEN") || strings.Contains(e.msgs[1].Text, "output:") {
+		t.Fatalf("the notification must not carry output:\n%s", e.msgs[1].Text)
 	}
 }
 

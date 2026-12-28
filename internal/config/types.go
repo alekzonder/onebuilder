@@ -82,6 +82,7 @@ type Report struct {
 
 // The events a config can notify about.
 const (
+	OnStart   = "start"
 	OnSuccess = "success"
 	OnFailure = "failure"
 )

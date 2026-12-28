@@ -62,11 +62,11 @@ func TestLoadDefaultsRoot(t *testing.T) {
 		t.Errorf("source defaults: %+v", cfg.Source)
 	}
 	n := cfg.Notify
-	if !n.Enabled || n.Command != "onenotify" || !reflect.DeepEqual(n.On, []string{"success", "failure"}) || !reflect.DeepEqual(n.Tags, []string{"build"}) {
+	if !n.Enabled || n.Command != "onenotify" || !reflect.DeepEqual(n.On, []string{"start", "success", "failure"}) || !reflect.DeepEqual(n.Tags, []string{"build"}) {
 		t.Errorf("notify defaults: %+v", n)
 	}
 	if !cfg.Notifies("success") || !cfg.Notifies("failure") {
-		t.Error("notifies about both by default")
+		t.Error("notifies about build outcomes by default")
 	}
 }
 
@@ -275,6 +275,25 @@ builds:
 	}
 }
 
+func TestNotifiesStart(t *testing.T) {
+	for _, tc := range []struct {
+		config string
+		want   bool
+	}{
+		{"", true},
+		{"notify: { on: [start] }\n", true},
+		{"notify: { on: [success, failure] }\n", false},
+	} {
+		cfg, err := Load(write(t, minimal+tc.config))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Notifies("start") != tc.want {
+			t.Errorf("notify.on = %v, want start enabled: %t", cfg.Notify.On, tc.want)
+		}
+	}
+}
+
 func TestNotifiesOff(t *testing.T) {
 	cfg, err := Load(write(t, minimal+"notify: { on: [failure] }\n"))
 	if err != nil {
@@ -310,7 +329,7 @@ func TestInvalid(t *testing.T) {
 		{"unknown root key", minimal + "namee: x\n", "field namee not found"},
 		{"unknown build key", build("    wtach: [a]\n"), "field wtach not found"},
 		{"unknown notify key", minimal + "notify: { chanels: [] }\n", "field chanels not found"},
-		{"bad notify on", minimal + "notify: { on: [always] }\n", `notify.on: "always" is not one of success, failure`},
+		{"bad notify on", minimal + "notify: { on: [always] }\n", `notify.on: "always" is not one of start, success, failure`},
 		{"bad strategy", minimal + "defaults: { version: { strategy: semver } }\n", `"semver" is not supported`},
 		{"fail attempts", build("    fail_attempts: 0\n"), "fail_attempts must be at least 1"},
 		{"timeout", build("    timeout: 0s\n"), "timeout must be positive"},
