@@ -107,7 +107,7 @@ func (c *Config) Build(name string) *Build {
 }
 
 // Notifies reports whether the config wants notifications about the event:
-// OnSuccess or OnFailure.
+// OnStart, OnSuccess or OnFailure.
 func (c *Config) Notifies(event string) bool {
 	if !c.Notify.Enabled {
 		return false
@@ -130,7 +130,7 @@ func defaultConfig() *Config {
 	c.Source.Ref = "main"
 	c.Source.Timeout = Duration(5 * time.Minute)
 	c.Report.Timeout = Duration(10 * time.Second)
-	c.Notify = Notify{Enabled: true, Command: "onenotify", On: []string{OnSuccess, OnFailure}, Tags: []string{"build"}}
+	c.Notify = Notify{Enabled: true, Command: "onenotify", On: []string{OnStart, OnSuccess, OnFailure}, Tags: []string{"build"}}
 	c.Defaults = Defaults{
 		Timeout:      Duration(30 * time.Minute),
 		TestTimeout:  Duration(30 * time.Minute),

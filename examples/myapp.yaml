@@ -32,7 +32,7 @@ notify:
   enabled: true
   command: onenotify        # a name in PATH or a path
   config: ""                # passed to onenotify as -c; empty: its default config
-  on: [success, failure]    # what to tell about
+  on: [start, success, failure]  # what to tell about
   channels: []              # empty: every enabled channel of onenotify
   tags: [build]
 

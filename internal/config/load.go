@@ -246,8 +246,8 @@ func (c *Config) validate() error {
 		return fmt.Errorf("defaults.version.strategy: %q is not supported (known: %s)", c.Defaults.Version.Strategy, StrategyIncrement)
 	}
 	for _, on := range c.Notify.On {
-		if on != OnSuccess && on != OnFailure {
-			return fmt.Errorf("notify.on: %q is not one of %s, %s", on, OnSuccess, OnFailure)
+		if on != OnStart && on != OnSuccess && on != OnFailure {
+			return fmt.Errorf("notify.on: %q is not one of %s, %s, %s", on, OnStart, OnSuccess, OnFailure)
 		}
 	}
 	return c.validateReport()

@@ -61,8 +61,7 @@ type run struct {
 // not.
 func (x *run) remembers() bool { return !x.opts.DryRun && x.opts.From == "" }
 
-// send notifies about an event of the kind (config.OnSuccess or
-// config.OnFailure) unless the config or a dry run says not to.
+// send notifies about an event of the given kind unless the config or a dry run says not to.
 func (x *run) send(ctx context.Context, kind string, m notify.Message) {
 	if x.opts.DryRun || !x.cfg.Notifies(kind) {
 		return

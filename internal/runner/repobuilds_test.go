@@ -139,7 +139,7 @@ func TestRepoBuildsBrokenFile(t *testing.T) {
 			if !strings.HasPrefix(res.BuildsError, buildsFile+" at "+rev[:7]+": ") {
 				t.Fatalf("the error names the file and the commit: %q", res.BuildsError)
 			}
-			e.wantTitles("BUILT app/api 1", "BUILDS FILE FAILED app")
+			e.wantTitles("Build started: app/api", "BUILT app/api 1", "BUILDS FILE FAILED app")
 			if e.fakeFile("api", "version") != "1" && e.fakeFile("api", "version") != "" {
 				t.Fatal("nothing is built from a commit whose builds file is broken")
 			}
@@ -182,7 +182,7 @@ func TestRepoBuildsBrokenFileNotifiesOnce(t *testing.T) {
 	if res.BuildsError != "" || one(t, res, "api").Status != StatusBuilt {
 		t.Fatalf("%+v", res)
 	}
-	e.wantTitles("BUILDS FILE FAILED app", "BUILDS FILE RECOVERED app", "BUILT app/api 1")
+	e.wantTitles("BUILDS FILE FAILED app", "BUILDS FILE RECOVERED app", "Build started: app/api", "BUILT app/api 1")
 }
 
 // One broken build keeps the whole file from being used, also for a run
@@ -200,7 +200,7 @@ func TestRepoBuildsOnlyDoesNotHideBrokenBuild(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	e.run(Options{})
-	e.wantTitles("BUILT app/api 1", "BUILT app/worker 1", "BUILDS FILE FAILED app")
+	e.wantTitles("Build started: app/api", "BUILT app/api 1", "Build started: app/worker", "BUILT app/worker 1", "BUILDS FILE FAILED app")
 }
 
 func TestRepoBuildsUnknownOnly(t *testing.T) {
@@ -234,7 +234,7 @@ func TestRepoBuildsDisabledBuild(t *testing.T) {
 	if res = e.run(Options{}); res.BuildsError != "" {
 		t.Fatalf("%+v", res)
 	}
-	e.wantTitles("BUILT app/api 1")
+	e.wantTitles("Build started: app/api", "BUILT app/api 1")
 }
 
 // What a removed build left in the state directory harms nobody.

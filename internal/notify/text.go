@@ -12,6 +12,7 @@ import (
 
 // The levels of onenotify.
 const (
+	LevelInfo  = "info"
 	LevelOK    = "ok"
 	LevelError = "error"
 )
@@ -67,6 +68,11 @@ func (i BuildInfo) revisionLine() string {
 }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// Started tells that the first attempt to build a commit is beginning.
+func Started(i BuildInfo) Message {
+	return Message{Level: LevelInfo, Title: "Build started: " + i.name(), Text: i.revisionLine()}
+}
 
 // Built tells that a new version was published.
 func Built(i BuildInfo) Message {
